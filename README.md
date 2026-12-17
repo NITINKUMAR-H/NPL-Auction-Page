@@ -1,8 +1,8 @@
-# NCET College Auction Website
+# Nagarjuna Premier League — NCET Auction Website
 
 A reusable auction website for Nagarjuna College of Engineering & Technology
 (NCET), Bengaluru — Devanahalli, est. 2001, NAAC A+.
-Motto: **Innovate. Ignite. Inspire.**
+Event: **Nagarjuna Premier League** — the NCET player auction.
 
 - **Frontend:** HTML / CSS / JavaScript (vanilla, no build step)
 - **Backend:** Python + Flask

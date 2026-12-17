@@ -6,7 +6,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0E2455">
-<title>Player Registration · NCET College Auction</title>
+<title>Player Registration · Nagarjuna Premier League</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
 </head>
@@ -14,13 +14,13 @@
 <header class="site"><div class="wrap">
   <span class="logo-slot">NCET</span>
   <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
-    <small>Player Registration · NAAC A+ · Est. 2001</small></a>
+    <small>Nagarjuna Premier League · Player Registration · NAAC A+ · Est. 2001</small></a>
 </div></header>
 <main style="max-width:560px">
   {% for category, message in get_flashed_messages(with_categories=true) %}
     <div class="flash {{ category }}">{{ message }}</div>
   {% endfor %}
-  <h1>Register for the Auction</h1>
+  <h1>Register for the Nagarjuna Premier League Auction</h1>
   <p class="muted">Registration fee:
     <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
     Your registration is saved here and shown to the admin; the admin marks the fee as paid.</p>

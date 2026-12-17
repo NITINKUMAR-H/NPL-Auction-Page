@@ -41,7 +41,8 @@ c = auction.app.test_client()
 
 r = c.get("/")
 check("home 200 + headline + live stats", r.status_code == 200
-      and b"Innovate. Ignite." in r.data
+      and b"Nagarjuna" in r.data and b"Premier League" in r.data
+      and b"Innovate. Ignite. Inspire." not in r.data
       and b"<b>11</b><span>DEPARTMENTS</span>" in r.data
       and b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data
       and b"<b>0</b><span>AUCTION ROOMS</span>" in r.data

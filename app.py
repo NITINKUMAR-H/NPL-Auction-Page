@@ -1,5 +1,5 @@
 """
-NCET College Auction Website
+Nagarjuna Premier League — NCET Auction Website
 ============================
 Frontend : HTML / CSS / JavaScript (vanilla, no build step)
 Backend  : Python + Flask
