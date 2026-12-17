@@ -7,6 +7,6 @@
 .logo-slot{background:#fff var(--ncet-logo) center/contain no-repeat;color:transparent;font-size:0}
 .hero-pill .pill-logo{background:#fff var(--ncet-logo) center/cover no-repeat;color:transparent;font-size:0}
 .hero-dark::before{content:"";position:absolute;inset:-4%;background:var(--ncet-campus) center/cover no-repeat;animation:heroZoom 26s ease-in-out infinite alternate;will-change:transform}
-.hero-dark::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,26,63,.68) 0%,rgba(14,36,85,.58) 55%,rgba(18,44,99,.68) 100%)}
+.hero-dark::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,26,63,.42) 0%,rgba(14,36,85,.24) 38%,rgba(14,36,85,.38) 68%,rgba(10,26,63,.74) 100%)}
 @keyframes heroZoom{from{transform:scale(1) translateY(0)}to{transform:scale(1.12) translateY(-1.5%)}}
 @media (prefers-reduced-motion:reduce){.hero-dark::before{animation:none}}

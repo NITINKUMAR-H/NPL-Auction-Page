@@ -110,10 +110,10 @@ SECRET_KEY="a-long-random-secret" python app.py
 - **Purse:** set per room at creation (points; form default 10000, editable).
 - **Base price:** Players Pool page (admin edits per player).
 - **Front page design:** everything is in `templates/home.html` +
-  `static/css/style.css`, kept easy to restyle. The hero is a styled gradient
-  slot and the header has a logo slot — NCET photos/logo are **not** embedded
-  or hotlinked because reuse permission is not yet confirmed. Add the Campus
-  Life photo and logo there once permission is given.
+  `static/css/style.css`, kept easy to restyle. The home hero is full-screen:
+  the NCET campus photo fills the first screen edge to edge under a light
+  navy overlay, with the NCET logo in the header and hero pill. Images are
+  embedded in `static/css/hero-images.css` (same images as LostLink).
 
 ## Project structure
 
