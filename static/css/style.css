@@ -1,50 +1,107 @@
-/* NCET College Auction — Sage #9AAD88 + Off-White #F7F5EF + Tomato Red #E94E2C
-   Two muted colours carry the site; tomato red ONLY for main action buttons
-   (Bid / Join / Register). Squint test: only the button should stand out.
-   Front page lives in templates/home.html + this file — easy to restyle. */
-:root{--sage:#9AAD88;--sage-dark:#6f8260;--offwhite:#F7F5EF;--red:#E94E2C;--ink:#2b2b26;--muted:#6b6b60;--line:#ddd8c9;--card:#fffdf7}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--offwhite);color:var(--ink);line-height:1.5}
-a{color:var(--sage-dark)}img{max-width:100%}
-header.site{background:var(--sage);color:#fff;padding:.7rem 1rem}
-header.site .wrap{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;justify-content:space-between;max-width:1100px;margin:auto}
-.brand{font-weight:700;color:#fff;text-decoration:none;font-size:1.05rem}
-.brand small{display:block;font-weight:400;font-size:.78rem;opacity:.92}
-nav.main{display:flex;flex-wrap:wrap;gap:.9rem;align-items:center}
-nav.main a{color:#fff;text-decoration:none;font-size:.95rem}
-nav.main form{display:inline}
-main{max-width:1100px;margin:auto;padding:1rem}
-footer.site{border-top:1px solid var(--line);color:var(--muted);padding:1.2rem 1rem;text-align:center;font-size:.9rem;margin-top:2rem}
-.btn{display:inline-block;border:1px solid var(--sage-dark);background:var(--card);color:var(--ink);padding:.5rem 1rem;border-radius:8px;cursor:pointer;text-decoration:none;font-size:.95rem}
-.btn:hover{filter:brightness(.97)}
-.btn-primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
-.btn-sage{background:var(--sage);border-color:var(--sage-dark);color:#fff;font-weight:600}
-.btn-small{padding:.25rem .6rem;font-size:.85rem}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin:0 0 1rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1rem}
-.flash{padding:.7rem 1rem;border-radius:8px;margin:0 0 .7rem}
-.flash.success{background:#e6efdc;border:1px solid var(--sage)}
-.flash.error{background:#fbe3dc;border:1px solid var(--red)}
-label{display:block;margin:.7rem 0 .25rem;font-weight:600}
-input,select,textarea{width:100%;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit}
-input[type=checkbox]{width:auto}
-table{width:100%;border-collapse:collapse;background:var(--card)}
-th,td{border-bottom:1px solid var(--line);padding:.5rem;text-align:left;vertical-align:middle}
-th{background:#eef2e4}
-.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:1rem}
-.badge{display:inline-block;background:var(--sage);color:#fff;border-radius:999px;padding:.1rem .6rem;font-size:.8rem}
-.badge.live{background:var(--red)}
-.muted{color:var(--muted)} .big{font-size:1.6rem;font-weight:800}
-/* Front page hero — styled slot: replace this gradient with the NCET Campus
-   Life photo once photo/logo reuse permission is confirmed (see home.html). */
-.hero{border-radius:16px;padding:3rem 1.5rem;color:#fff;margin-bottom:1.2rem;
- background:linear-gradient(135deg,var(--sage-dark),var(--sage) 55%,#c3d2ae)}
-.hero h1{margin:.2rem 0;font-size:2.4rem;line-height:1.15}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;text-align:center}
-.stats .num{font-size:1.7rem;font-weight:800;color:var(--sage-dark)}
+/* NCET College Auction — interface matching NCET Lost & Found (LostLink)
+   Deep Navy #0E2455 primary, NCET Orange #F6872A accent,
+   Deep Orange #F05819 hover, white cards, light grey #F8FAFC page.
+   Campus photo + NCET logo: static/css/hero-images.css (embedded base64,
+   same images as LostLink). */
+:root{--navy:#0E2455;--orange:#F6872A;--orange-hover:#F05819;--gold:#F5C518;
+ --white:#FFFFFF;--page:#F8FAFC;--ink:#1a2233;--muted:#64748b;--line:#e2e8f0;--radius:12px}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--page);color:var(--ink);line-height:1.5;overflow-x:hidden}
+*{-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation}
+a{color:var(--orange)}
+img{max-width:100%}
+h1,h2,h3{color:var(--navy);margin:0 0 8px}
+p{margin:0 0 12px}
+/* Header — navy topbar like LostLink */
+header.site{background:var(--navy);color:var(--white)}
+header.site .wrap{max-width:1100px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo-slot{width:48px;height:48px;background:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:800;font-size:13px;text-align:center;line-height:1.1;flex:none;overflow:hidden}
+.brand{font-weight:800;line-height:1.2;color:#fff;text-decoration:none;font-size:1.02rem}
+.brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.brand .brand-accent{color:var(--orange)}
+nav.main{display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;margin-left:auto}
+nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
+nav.main a:hover{color:var(--orange)}
+nav.main form{display:inline;margin:0}
+nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
+main{max-width:1100px;margin:auto;padding:16px}
+footer.site{background:var(--navy);color:#fff;text-align:center;font-size:13px;padding:16px;margin-top:24px}
+footer.site a{color:var(--orange)}
+/* Buttons — orange gradient primary (Bid / Join / Register), navy secondary */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:8px;border:2px solid var(--navy);background:var(--white);color:var(--navy);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:var(--orange);color:var(--orange-hover)}
+.btn-primary{background:linear-gradient(135deg,#f6872a,#f05819);border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(240,88,25,.4)}
+.btn-primary:hover{background:linear-gradient(135deg,#f05819,#e04a12);color:#fff;border-color:transparent}
+.btn-navy{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn-navy:hover{background:#122c63;color:#fff;border-color:#122c63}
+.btn-dark{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.btn-dark:hover{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.6)}
+.btn-small{min-height:36px;padding:7px 12px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+/* Cards, forms, tables */
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:0 4px 14px rgba(14,36,85,.06)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.grid .card{margin:0;border-top:3px solid var(--orange)}
+.grid .card h3{margin-bottom:4px}
+.flash{padding:.7rem 1rem;border-radius:8px;margin:0 0 .7rem;font-weight:600}
+.flash.success{background:#fff3e0;border:1px solid var(--orange);color:#5b3a00}
+.flash.error{background:#fef2f2;border:1px solid #b91c1c;color:#b91c1c}
+label{display:block;margin:.7rem 0 .25rem;font-weight:600;color:var(--navy)}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(246,135,42,.55);border-color:var(--orange)}
+input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--orange)}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:1rem;background:#fff;box-shadow:0 4px 14px rgba(14,36,85,.06)}
+table{width:100%;border-collapse:collapse;background:var(--white)}
+th,td{border-bottom:1px solid var(--line);padding:.55rem .7rem;text-align:left;vertical-align:middle}
+th{background:var(--navy);color:#fff;font-size:.85rem;letter-spacing:.3px}
+tbody tr:hover{background:#fff7ed}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#eef2ff;color:var(--navy);border:1px solid var(--navy)}
+.badge.live{background:linear-gradient(135deg,#f6872a,#f05819);color:#fff;border-color:transparent;box-shadow:0 4px 12px rgba(240,88,25,.4)}
+.muted{color:var(--muted)} .big{font-size:1.6rem;font-weight:800;color:var(--navy)}
+/* Dark hero — same as LostLink welcome hero, gradient only (photo slot above) */
+.hero-dark{position:relative;background:linear-gradient(180deg,#0a1a3f 0%,#0e2455 55%,#122c63 100%);color:#fff;border-radius:20px;border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 40px rgba(10,26,63,.28);padding:32px 18px 24px;text-align:center;margin-bottom:16px;overflow:hidden}
+.hero-dark>*{position:relative;z-index:1}
+.hero-pill{display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 16px rgba(0,0,0,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:999px;padding:8px 16px 8px 8px;text-align:left}
+.hero-pill .pill-logo{width:36px;height:36px;border-radius:50%;background:#fff;color:var(--navy);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;border:2px solid rgba(246,135,42,.7);flex:none}
+.hero-pill b{display:block;color:#f5c518;font-size:12px;letter-spacing:.5px}
+.hero-pill small{display:block;color:#e8ecf5;font-size:11px}
+.hero-headline{color:#fff;font-size:36px;line-height:1.15;letter-spacing:-.5px;margin:22px 0 12px}
+.grad-text{background:linear-gradient(90deg,#f6872a,#f5c518);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{color:#e6ebf5;max-width:560px;margin:0 auto 20px;font-size:15px;line-height:1.6}
+.hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
+.hero-cta .btn{transition:transform .2s ease,box-shadow .2s ease}
+.hero-cta .btn:hover{transform:translateY(-2px)}
+.hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:720px;margin:0 auto 18px}
+.stat-card{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-top:3px solid var(--orange);border-radius:14px;padding:14px 6px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.2);transition:transform .25s ease,border-color .25s ease}
+.stat-card:hover{transform:translateY(-4px);border-color:rgba(246,135,42,.7)}
+.stat-card b{display:block;font-size:26px;font-weight:800;color:#fff}
+.stat-card span{font-size:10px;letter-spacing:1px;color:#dbe3f2;text-transform:uppercase}
+.hero-dark .motto{color:#f6872a;font-weight:800;font-size:14px;letter-spacing:.5px;border-top:1px solid rgba(255,255,255,.16);padding-top:14px;margin:0}
+/* Live auction */
 .live-grid{display:grid;grid-template-columns:2fr 1fr;gap:1rem;align-items:start}
+.live-grid>.card:first-child{border-top:3px solid var(--orange)}
 .lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
-.player-photo{width:120px;height:120px;object-fit:cover;border-radius:12px;background:#e8e4d5}
-.thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;background:#e8e4d5;vertical-align:middle}
-.rules-box{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:1rem}
-@media(max-width:760px){.live-grid{grid-template-columns:1fr}.hero h1{font-size:1.8rem}main{padding:.7rem}}
+.player-photo{width:120px;height:120px;object-fit:cover;border-radius:12px;background:var(--page);border:2px solid var(--orange)}
+.thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;background:var(--page);vertical-align:middle}
+.rules-box{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:var(--radius);padding:1rem}
+@media(max-width:760px){.live-grid{grid-template-columns:1fr}main{padding:12px}}
+@media(max-width:640px){
+ input,select,textarea{font-size:16px;min-height:48px}
+ .btn{min-height:48px}.btn-small{min-height:40px}
+ .hero-dark{padding:22px 14px 18px}
+ .hero-cta .btn{flex:1 1 160px}
+ .card{padding:14px}
+}
+@media(max-width:560px){.hero-headline{font-size:26px}.hero-stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){
+ .brand small{display:none}.brand{font-size:15px}
+ .logo-slot{width:40px;height:40px}
+ header.site .wrap{padding:8px 12px;gap:8px}
+ nav.main{margin-left:0}
+ .hero-headline{font-size:24px}
+ .hero-pill b{font-size:11px}.hero-pill small{font-size:10px}
+}

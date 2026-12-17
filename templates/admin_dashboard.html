@@ -30,7 +30,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <label for="fee_amount">Fee shown on the Register page (leave blank = "amount to be confirmed")</label>
   <input id="fee_amount" name="fee_amount" value="{{ fee_amount }}" placeholder="e.g. Rs. 200">
-  <p><button class="btn btn-sage" type="submit">Save Fee Setting</button></p>
+  <p><button class="btn btn-navy" type="submit">Save Fee Setting</button></p>
 </form>
 <form method="post" action="{{ url_for('admin_seed_demo') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -44,7 +44,7 @@
 {% for room in rooms %}<tr><td><strong>{{ room.name }}</strong></td><td>{{ room.status }}</td>
 <td>{{ room.purse }}</td>
 <td><a class="btn btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Lobby</a>
-    <a class="btn btn-sage btn-small" href="{{ url_for('live_auction', room_id=room.id) }}">Live (watch)</a>
+    <a class="btn btn-navy btn-small" href="{{ url_for('live_auction', room_id=room.id) }}">Live (watch)</a>
     <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">No rooms yet.</p>{% endif %}

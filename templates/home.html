@@ -1,25 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
-{# FRONT PAGE — kept in this one template + static/css/style.css so it is easy
-   to restyle when the final front-page design is given.
-   HERO PHOTO SLOT: replace the .hero gradient in style.css with the NCET
-   "Campus Life" photo once photo/logo reuse permission is confirmed.
-   Do not hotlink NCET photos until then. #}
-<section class="hero">
-  <span class="badge">NAAC A+ · Est. 2001</span>
-  <h1>Innovate. Ignite. Inspire.</h1>
-  <p>Over two decades of shaping innovative minds and future engineers —
+{# FRONT PAGE — interface matches NCET Lost & Found (LostLink): navy hero,
+   glass pill, orange-gold headline, frosted stat cards (see style.css).
+   Campus photo + NCET logo embedded in static/css/hero-images.css,
+   same images as LostLink. #}
+<section class="hero-dark">
+  <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
+  <h1 class="hero-headline">Innovate. Ignite. <span class="grad-text">Inspire.</span></h1>
+  <p class="hero-sub">Over two decades of shaping innovative minds and future engineers —
      25+ Years of Excellence at Nagarjuna College of Engineering &amp; Technology, Bengaluru.</p>
-  <p><a class="btn btn-primary" href="{{ url_for('register_player') }}">Register for Auction</a>
-     <a class="btn btn-sage" href="{{ url_for('auctions') }}">View Live Auction</a></p>
+  <div class="hero-cta">
+    <a class="btn btn-primary" href="{{ url_for('register_player') }}">Register for Auction</a>
+    <a class="btn btn-dark" href="{{ url_for('auctions') }}">View Live Auction</a>
+  </div>
+  <div class="hero-stats">
+    <div class="stat-card"><b>11</b><span>Programmes</span></div>
+    <div class="stat-card"><b>500+</b><span>Faculty</span></div>
+    <div class="stat-card"><b>1000+</b><span>Placements</span></div>
+    <div class="stat-card"><b>15000+</b><span>Global Alumni</span></div>
+  </div>
+  <p class="motto">Innovate. Ignite. Inspire. &nbsp;|&nbsp; Est. 2001 &nbsp;|&nbsp; 25+ Years of Excellence &nbsp;|&nbsp; Devanahalli, Bengaluru</p>
 </section>
-
-<section class="card"><div class="stats">
-  <div><div class="num">11</div>Programmes</div>
-  <div><div class="num">500+</div>Faculty</div>
-  <div><div class="num">1000+</div>Placements</div>
-  <div><div class="num">15000+</div>Global Alumni</div>
-</div></section>
 
 <h2>How it works</h2>
 <div class="grid">

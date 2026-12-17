@@ -7,8 +7,9 @@ Motto: **Innovate. Ignite. Inspire.**
 - **Frontend:** HTML / CSS / JavaScript (vanilla, no build step)
 - **Backend:** Python + Flask
 - **Database:** SQLite (one file, created automatically)
-- **Colours:** Sage `#9AAD88` + Off-White `#F7F5EF` + Tomato Red `#E94E2C`
-  (red only for Bid / Join / Register buttons)
+- **Interface:** same as NCET Lost & Found (LostLink) — Deep Navy `#0E2455`
+  + NCET Orange `#F6872A` / Deep Orange `#F05819`, glass hero and stat cards,
+  orange-gold headline (orange gradient for Bid / Join / Register buttons)
 
 ## How to run (simple steps)
 
@@ -120,7 +121,11 @@ college-auction/
   requirements.txt
   README.md
   templates/              # HTML pages (home, live, admin, register_player, ...)
-  static/css/style.css    # Sage / Off-White / Tomato Red styles
+  static/css/style.css    # LostLink-style navy / orange interface
+  static/css/hero-images.css  # NCET campus photo + logo, embedded base64
+  static/img/             # optimized campus/logo files (embedded copy above
+                          # is what the site loads, so GitHub/Render need
+                          # no manual image upload)
   static/js/auction.js    # live-screen polling (2 seconds)
   instance/               # created at runtime: college_auction.db + uploads/
   test_app.py             # smoke tests (python test_app.py)

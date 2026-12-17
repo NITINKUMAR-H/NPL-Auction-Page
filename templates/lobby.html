@@ -27,7 +27,7 @@
 {% elif user.role == 'admin' %}
 <p class="muted">You are the admin: you watch only — no team and no bid button.
    Start / stop and other controls are on the live screen.</p>
-<p><a class="btn btn-sage" href="{{ url_for('live_auction', room_id=state.room.id) }}">Open Live Screen (watch)</a></p>
+<p><a class="btn btn-navy" href="{{ url_for('live_auction', room_id=state.room.id) }}">Open Live Screen (watch)</a></p>
 {% endif %}
 <p><a href="{{ url_for('results', room_id=state.room.id) }}">View results</a></p>
 {% endblock %}

@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0E2455">
 <title>{% block title %}NCET College Auction{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
 </head>
 <body>
 <header class="site"><div class="wrap">
-  <!-- LOGO SLOT: put the NCET logo image here once reuse permission is confirmed.
-       Logo file on the college site: https://ncet.co.in/logo-dark.png (do not hotlink yet). -->
-  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; Technology
+  <!-- NCET logo embedded in static/css/hero-images.css (same as LostLink). -->
+  <span class="logo-slot">NCET</span>
+  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
     <small>Bengaluru · Devanahalli · NAAC A+ · Est. 2001</small></a>
   <nav class="main">
     <a href="{{ url_for('home') }}">Home</a>
@@ -23,7 +25,7 @@
       <a href="{{ url_for('admin_registered_players') }}">Registered Players</a>
     {% endif %}
     {% if user %}
-      <span>{{ user.branch_name or user.display_name or user.username }}</span>
+      <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-small" type="submit">Logout</button></form>

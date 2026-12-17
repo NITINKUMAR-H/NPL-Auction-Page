@@ -15,7 +15,7 @@
 <td>{{ p.usn }}</td><td>{{ p.gmail }}</td><td>{{ p.role }}</td><td>{{ p.base_price }}</td>
 <td><form method="post" action="{{ url_for('admin_toggle_fee', player_id=p.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button class="btn btn-small {% if p.fee_paid %}btn-sage{% endif %}" type="submit">
+  <button class="btn btn-small {% if p.fee_paid %}btn-navy{% endif %}" type="submit">
     {{ 'Paid ✓' if p.fee_paid else 'Not paid — mark paid' }}</button></form></td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">No players registered yet.</p>{% endif %}

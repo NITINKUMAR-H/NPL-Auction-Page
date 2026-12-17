@@ -5,12 +5,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0E2455">
 <title>Player Registration · NCET College Auction</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
 </head>
 <body>
 <header class="site"><div class="wrap">
-  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; Technology
+  <span class="logo-slot">NCET</span>
+  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
     <small>Player Registration · NAAC A+ · Est. 2001</small></a>
 </div></header>
 <main style="max-width:560px">
