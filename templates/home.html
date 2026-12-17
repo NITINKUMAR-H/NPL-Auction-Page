@@ -22,8 +22,8 @@
   <p class="motto">Innovate. Ignite. Inspire. &nbsp;|&nbsp; Est. 2001 &nbsp;|&nbsp; 25+ Years of Excellence &nbsp;|&nbsp; Devanahalli, Bengaluru</p>
 </section>
 
-<h2>How it works</h2>
-<div class="grid">
+<section class="home-section"><h2>How it works</h2>
+<div class="grid steps-grid">
   <div class="card"><h3>1. Players register</h3>
     <p>Students register on the separate Register page with name, USN, Gmail, photo and role.</p></div>
   <div class="card"><h3>2. Admin creates the room</h3>
@@ -32,23 +32,23 @@
   <div class="card"><h3>3. Teams bid live</h3>
     <p>Rules are shown first, then branches bid live. Upcoming, Sold and Unsold players
        stay visible during bidding.</p></div>
-</div>
+</div></section>
 
-<h2>Branches / Teams</h2>
-<div class="grid">
+<section class="home-section"><h2>Branches / Teams</h2>
+<div class="grid branch-grid">
   {% for username, short, full in departments %}
   <div class="card"><h3>{{ short }}</h3><p class="muted">{{ full }}</p></div>
   {% endfor %}
-</div>
+</div></section>
 
-<h2>Live / Upcoming Auctions</h2>
+<section class="home-section"><h2>Live / Upcoming Auctions</h2>
 {% if rooms %}
   {% for room in rooms %}
-  <div class="card"><strong>{{ room.name }}</strong>
+  <div class="card room-card"><strong>{{ room.name }}</strong>
     <span class="badge {% if room.status == 'live' %}live{% endif %}">{{ room.status }}</span>
     <span class="muted">Purse: {{ room.purse }} points</span>
     <p><a class="btn btn-primary btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Join</a>
        <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></p></div>
   {% endfor %}
-{% else %}<p class="muted">No auction rooms yet. The admin creates the first room.</p>{% endif %}
+{% else %}<p class="muted">No auction rooms yet. The admin creates the first room.</p>{% endif %}</section>
 {% endblock %}

@@ -4,7 +4,7 @@
    Campus photo + NCET logo: static/css/hero-images.css (embedded base64,
    same images as LostLink). */
 :root{--navy:#0E2455;--orange:#F6872A;--orange-hover:#F05819;--gold:#F5C518;
- --white:#FFFFFF;--page:#F8FAFC;--ink:#1a2233;--muted:#64748b;--line:#e2e8f0;--radius:12px}
+ --white:#FFFFFF;--page:#F8FAFC;--ink:#1a2233;--muted:#64748b;--line:#e2e8f0;--radius:12px;--container:1100px}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
@@ -17,7 +17,7 @@ h1,h2,h3{color:var(--navy);margin:0 0 8px}
 p{margin:0 0 12px}
 /* Header — navy topbar like LostLink */
 header.site{background:var(--navy);color:var(--white)}
-header.site .wrap{max-width:1100px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header.site .wrap{max-width:var(--container);margin:auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .logo-slot{width:48px;height:48px;background:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:800;font-size:13px;text-align:center;line-height:1.1;flex:none;overflow:hidden}
 .brand{font-weight:800;line-height:1.2;color:#fff;text-decoration:none;font-size:1.02rem}
 .brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
@@ -27,7 +27,7 @@ nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
 nav.main form{display:inline;margin:0}
 nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
-main{max-width:1100px;margin:auto;padding:16px}
+main{width:100%;max-width:var(--container);margin:auto;padding:16px}
 footer.site{background:var(--navy);color:#fff;text-align:center;font-size:13px;padding:16px;margin-top:24px}
 footer.site a{color:var(--orange)}
 /* Buttons — orange gradient primary (Bid / Join / Register), navy secondary */
@@ -43,9 +43,22 @@ footer.site a{color:var(--orange)}
 .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
 /* Cards, forms, tables */
 .card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:0 4px 14px rgba(14,36,85,.06)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.grid .card{margin:0;border-top:3px solid var(--orange)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;align-items:stretch}
+.grid .card{margin:0;border-top:3px solid var(--orange);display:flex;flex-direction:column;height:100%}
 .grid .card h3{margin-bottom:4px}
+.card p:last-child{margin-bottom:0}
+/* Home sections — compact cards, edges aligned with hero/container */
+.home-section{margin-top:26px}
+.home-section>h2{font-size:1.35rem;line-height:1.25;margin:0 0 12px}
+.home-section>.muted{margin:0}
+.steps-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.branch-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.steps-grid .card,.branch-grid .card{padding:14px 16px}
+.steps-grid .card h3,.branch-grid .card h3{font-size:1rem;line-height:1.3;margin:0 0 5px}
+.steps-grid .card p,.branch-grid .card p{font-size:.92rem;line-height:1.45;margin:0}
+.branch-grid .card p{font-size:.9rem}
+.room-card{padding:14px 16px;margin-bottom:10px}
+.room-card p{margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap}
 .flash{padding:.7rem 1rem;border-radius:8px;margin:0 0 .7rem;font-weight:600}
 .flash.success{background:#fff3e0;border:1px solid var(--orange);color:#5b3a00}
 .flash.error{background:#fef2f2;border:1px solid #b91c1c;color:#b91c1c}
@@ -63,7 +76,7 @@ tbody tr:hover{background:#fff7ed}
 .badge.live{background:linear-gradient(135deg,#f6872a,#f05819);color:#fff;border-color:transparent;box-shadow:0 4px 12px rgba(240,88,25,.4)}
 .muted{color:var(--muted)} .big{font-size:1.6rem;font-weight:800;color:var(--navy)}
 /* Dark hero — same as LostLink welcome hero, gradient only (photo slot above) */
-.hero-dark{position:relative;background:linear-gradient(180deg,#0a1a3f 0%,#0e2455 55%,#122c63 100%);color:#fff;border-radius:20px;border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 40px rgba(10,26,63,.28);padding:32px 18px 24px;text-align:center;margin-bottom:16px;overflow:hidden}
+.hero-dark{position:relative;background:linear-gradient(180deg,#0a1a3f 0%,#0e2455 55%,#122c63 100%);color:#fff;border-radius:20px;border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 40px rgba(10,26,63,.28);padding:30px 18px 22px;text-align:center;margin-bottom:0;overflow:hidden}
 .hero-dark>*{position:relative;z-index:1}
 .hero-pill{display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 16px rgba(0,0,0,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:999px;padding:8px 16px 8px 8px;text-align:left}
 .hero-pill .pill-logo{width:36px;height:36px;border-radius:50%;background:#fff;color:var(--navy);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;border:2px solid rgba(246,135,42,.7);flex:none}
@@ -104,4 +117,22 @@ tbody tr:hover{background:#fff7ed}
  nav.main{margin-left:0}
  .hero-headline{font-size:24px}
  .hero-pill b{font-size:11px}.hero-pill small{font-size:10px}
+}
+
+/* Home responsive alignment */
+@media(max-width:900px){
+ .branch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .steps-grid{grid-template-columns:1fr}
+ .home-section{margin-top:22px}
+}
+@media(max-width:640px){
+ .branch-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .steps-grid{gap:10px}
+ .steps-grid .card,.branch-grid .card{padding:12px 13px}
+ .home-section>h2{font-size:1.22rem;margin-bottom:10px}
+}
+@media(max-width:380px){
+ .branch-grid{grid-template-columns:1fr}
 }
