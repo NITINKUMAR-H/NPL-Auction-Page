@@ -162,3 +162,10 @@ tbody tr:hover{background:#fff7ed}
 .badge.fee-paid_pending_verification{background:#fff7ed;color:#9a3412;border-color:var(--orange)}
 .badge.fee-rejected{background:#fef2f2;color:#b91c1c;border-color:#b91c1c}
 .badge.fee-pending{background:#eef2ff;color:var(--navy)}
+
+/* Admin delete players (clean start) */
+.btn-danger{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.btn-danger:hover{background:#991b1b;border-color:#991b1b;color:#fff}
+.danger-zone{border:2px solid #b91c1c;border-top:4px solid #b91c1c;background:#fef2f2}
+.danger-zone h2{margin:0 0 8px;font-size:1.15rem;color:#991b1b}
+.danger-zone form{margin:10px 0 0}

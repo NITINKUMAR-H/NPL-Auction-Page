@@ -774,6 +774,126 @@ def admin_fee_decision(player_id, action):
     return redirect(url_for("admin_registered_players"))
 
 
+def _delete_players(db, player_ids):
+    """Delete players plus their bids/room entries/photos, FK-safe.
+
+    Rooms, branch/admin logins and fee/UPI settings are kept. Sold amounts
+    are refunded to the buying branch's purse in that room, and any room
+    pointing at a deleted current player is cleared (a stopped room whose
+    current player was deleted is marked finished, so it cannot be resumed
+    into a broken state).
+    """
+    if not player_ids:
+        return 0
+    marks = ",".join("?" * len(player_ids))
+    photos = [row["photo"] for row in db.execute(
+        f"SELECT photo FROM players WHERE id IN ({marks})", player_ids)
+        if row["photo"]]
+    for row in db.execute(
+            f"SELECT room_id, sold_to_branch_id, sold_amount FROM room_players"
+            f" WHERE player_id IN ({marks}) AND status='sold'"
+            f" AND sold_to_branch_id IS NOT NULL AND sold_amount IS NOT NULL",
+            player_ids):
+        db.execute(
+            "UPDATE room_branches SET purse_remaining = purse_remaining + ?"
+            " WHERE room_id=? AND branch_id=?",
+            (row["sold_amount"], row["room_id"], row["sold_to_branch_id"]))
+    db.execute(
+        "UPDATE rooms SET status='finished', current_bid=0,"
+        " leading_branch_id=NULL"
+        f" WHERE status='stopped' AND current_player_id IN ({marks})",
+        player_ids)
+    db.execute(
+        "UPDATE rooms SET current_player_id=NULL, current_bid=0,"
+        f" leading_branch_id=NULL WHERE current_player_id IN ({marks})",
+        player_ids)
+    db.execute(f"DELETE FROM bids WHERE player_id IN ({marks})", player_ids)
+    db.execute(f"DELETE FROM room_players WHERE player_id IN ({marks})",
+               player_ids)
+    cur = db.execute(f"DELETE FROM players WHERE id IN ({marks})", player_ids)
+    db.commit()
+    for photo in photos:
+        # Only ever unlink a plain filename inside the uploads folder.
+        name = os.path.basename(photo)
+        if name and name == photo:
+            try:
+                os.remove(os.path.join(UPLOAD_DIR, name))
+            except OSError:
+                pass
+    return cur.rowcount
+
+
+def _live_room_blocking(db, player_ids=None):
+    """Name of a room in the rules/live phase, or None.
+
+    Deleting players mid-auction would corrupt the live screen, so the
+    admin must stop or finish the auction first. With player_ids, only
+    rooms actually containing one of those players block the delete.
+    """
+    if player_ids:
+        marks = ",".join("?" * len(player_ids))
+        row = db.execute(
+            "SELECT r.name FROM rooms r"
+            " JOIN room_players rp ON rp.room_id = r.id"
+            f" WHERE r.status IN ('rules','live') AND rp.player_id IN ({marks})"
+            " LIMIT 1", player_ids).fetchone()
+    else:
+        row = db.execute(
+            "SELECT name FROM rooms WHERE status IN ('rules','live') LIMIT 1"
+        ).fetchone()
+    return row["name"] if row else None
+
+
+@app.route("/admin/players/<int:player_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_player(player_id):
+    """Admin deletes one registered player completely."""
+    db = get_db()
+    player = db.execute("SELECT * FROM players WHERE id=?",
+                        (player_id,)).fetchone()
+    if player is None:
+        abort(404, "Player not found.")
+    if request.form.get("confirm_delete") != "1":
+        flash("Player was not deleted — confirmation is required.", "error")
+        return redirect(url_for("admin_registered_players"))
+    blocking = _live_room_blocking(db, [player_id])
+    if blocking:
+        flash(f"Cannot delete {player['name']} while auction '{blocking}' is "
+              "live. Stop or finish that auction first, then delete.", "error")
+        return redirect(url_for("admin_registered_players"))
+    _delete_players(db, [player_id])
+    flash(f"Player {player['name']} deleted completely.", "success")
+    return redirect(url_for("admin_registered_players"))
+
+
+@app.route("/admin/players/delete-all", methods=["POST"])
+@admin_required
+def admin_delete_all_players():
+    """Admin deletes ALL registered players (clean start).
+
+    Keeps rooms, admin/branch logins and fee/UPI settings. Blocked while
+    any auction is in the rules/live phase — stop or finish it first.
+    """
+    db = get_db()
+    if request.form.get("confirm_delete") != "1":
+        flash("No players were deleted — confirmation is required.", "error")
+        return redirect(url_for("admin_registered_players"))
+    blocking = _live_room_blocking(db)
+    if blocking:
+        flash(f"Cannot delete all players while auction '{blocking}' is live. "
+              "Stop or finish that auction first, then delete.", "error")
+        return redirect(url_for("admin_registered_players"))
+    player_ids = [row["id"] for row in
+                  db.execute("SELECT id FROM players ORDER BY id")]
+    if not player_ids:
+        flash("There are no registered players to delete.", "success")
+        return redirect(url_for("admin_registered_players"))
+    deleted = _delete_players(db, player_ids)
+    flash(f"All {deleted} registered players deleted completely. "
+          "Rooms, logins and fee settings are kept.", "success")
+    return redirect(url_for("admin_registered_players"))
+
+
 @app.route("/admin/players/<int:player_id>/base-price", methods=["POST"])
 @admin_required
 def admin_base_price(player_id):

@@ -248,4 +248,67 @@ r = post(c, "/admin/rooms/2/stop")
 check("admin can stop auction", b"stopped by admin" in r.data)
 check("404 page", c.get("/no-such-page").status_code == 404)
 
+# Admin deletes players completely (clean start from the website itself)
+r = post(b, "/admin/players/5/delete", {"confirm_delete": "1"})
+check("branch cannot delete a player (403)", r.status_code == 403)
+guest = auction.app.test_client()
+r = post(guest, "/admin/players/delete-all", {"confirm_delete": "1"})
+check("guest cannot delete all players (login required)",
+      b"Please log in first" in r.data
+      and b"Total registered: 5" in c.get("/admin/registered-players").data)
+r = post(c, "/admin/players/5/delete")
+check("delete without confirmation does nothing",
+      b"confirmation is required" in r.data
+      and b"Total registered: 5" in c.get("/admin/registered-players").data)
+r = post(c, "/admin/players/5/delete", {"confirm_delete": "1"})
+check("admin deletes one player completely",
+      b"deleted completely" in r.data and b"Total registered: 4" in r.data
+      and b"1NC24CS005" not in r.data)
+r = c.get("/admin/registered-players")
+check("delete buttons shown to admin",
+      b"Delete All Players" in r.data and b">Delete</button>" in r.data)
+
+# Delete is blocked while an auction is live; stop first, then it works
+post(c, "/admin/rooms", {"name": "Delete Block Test", "purse": "5000",
+                         "rules_text": ""})
+post(c, "/admin/rooms/3/start")
+post(c, "/admin/rooms/3/open-bidding")
+r = post(c, "/admin/players/delete-all", {"confirm_delete": "1"})
+check("delete all blocked during live auction",
+      b"is live" in r.data and b"Stop or finish" in r.data
+      and b"Total registered: 4" in c.get("/admin/registered-players").data)
+r = post(c, "/admin/players/1/delete", {"confirm_delete": "1"})
+check("per-player delete blocked during live auction",
+      b"is live" in r.data
+      and b"Total registered: 4" in c.get("/admin/registered-players").data)
+post(c, "/admin/rooms/3/stop")
+r = post(c, "/admin/players/delete-all", {"confirm_delete": "1"})
+check("admin deletes all players after stopping auction",
+      b"All 4 registered players deleted completely" in r.data
+      and b"Total registered: 0" in r.data and b"Test One" not in r.data)
+r = c.get("/")
+check("home count back to 0 after delete all",
+      b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data
+      and b"<b>0</b><span>PLAYERS SOLD</span>" in r.data)
+r = c.get("/players")
+check("players pool empty after delete all",
+      b"No fee-verified players yet" in r.data and b"Test One" not in r.data)
+r = c.get("/rooms/1/results")
+check("results/history rows removed with deleted players",
+      b"Test One" not in r.data and b"Test Two" not in r.data)
+r = b.get("/my-squad")
+check("squad/bids removed with deleted players", b"Test Two" not in r.data)
+check("uploaded photos deleted with players",
+      os.listdir(os.path.join(_tmp, "uploads")) == [])
+r = c.get("/auctions")
+check("rooms survive delete all", b"Test Auction" in r.data)
+r = c.get("/register-player")
+check("fee/UPI settings survive delete all",
+      "₹200".encode() in r.data and b"testcollege@okbank" in r.data)
+fresh = auction.app.test_client()
+r = login(fresh, "cse", "branch123")
+check("branch logins survive delete all", r.status_code == 200)
+r = login(fresh, "admin", "admin123")
+check("admin login survives delete all", b"Admin Dashboard" in r.data)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

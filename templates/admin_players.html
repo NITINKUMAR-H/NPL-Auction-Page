@@ -12,8 +12,25 @@
    reference ID (UTR). Verify the payment against the college UPI account,
    then click Verify. Only fee-verified players enter the auction pool.</p>
 {% if players %}
+<section class="card danger-zone">
+  <h2>Delete players</h2>
+  <p class="muted">Delete one player with the Delete button in their row, or
+     delete <strong>all {{ total }} registered players</strong> for a clean
+     start. This also removes their bids, room entries, results and uploaded
+     photos. Rooms, admin/branch logins and fee/UPI settings are kept.
+     Deleting is blocked while an auction is live — stop or finish it first.
+     This cannot be undone.</p>
+  <form method="post" action="{{ url_for('admin_delete_all_players') }}"
+        onsubmit="return confirm('Delete ALL {{ total }} registered players completely? This cannot be undone.');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="confirm_delete" value="1">
+    <button class="btn btn-danger" type="submit">Delete All Players</button>
+  </form>
+</section>
+{% endif %}
+{% if players %}
 <div class="table-wrap"><table>
-<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Fee status</th><th>Fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th></tr>
+<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Fee status</th><th>Fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th><th>Delete player</th></tr>
 {% for p in players %}
 <tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
 <td><strong>{{ p.name }}</strong></td>
@@ -33,7 +50,13 @@
   <form method="post" action="{{ url_for('admin_fee_decision', player_id=p.id, action='reject') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn-small" type="submit">Reject</button></form>
-</div></td></tr>
+</div></td>
+<td><form method="post" action="{{ url_for('admin_delete_player', player_id=p.id) }}"
+      data-player-name="{{ p.name }}"
+      onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' completely? This cannot be undone.');">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="confirm_delete" value="1">
+  <button class="btn btn-small btn-danger" type="submit">Delete</button></form></td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">No players registered yet.</p>{% endif %}
 {% endblock %}

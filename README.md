@@ -133,6 +133,29 @@ SECRET_KEY="a-long-random-secret" python app.py
   navy overlay, with the NCET logo in the header and hero pill. Images are
   embedded in `static/css/hero-images.css` (same images as LostLink).
 
+## Delete players / clean start
+
+There are no sample players in this project — a fresh database starts with
+**0 registered players**. If old/test players are still showing on your
+website, they are in your local database; `git pull` does not delete your
+database. Clean them from the website itself:
+
+1. Log in as **admin** → **Admin → Registered Players**.
+2. Click **Delete** in a player's row to delete that one player, or
+   **Delete All Players** to delete every registered player completely
+   (their bids, room entries, results and uploaded photos go too).
+3. Rooms, admin/branch logins and fee/UPI settings are kept. Deleting is
+   blocked while an auction is live — stop or finish that auction first.
+
+Alternative full reset: stop the server (`Ctrl + C`), delete the local
+database file, then restart — a fresh database is created with 0 players
+and the default logins:
+
+```powershell
+del instance\college_auction.db
+python app.py
+```
+
 ## Project structure
 
 ```
