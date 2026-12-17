@@ -149,3 +149,16 @@ tbody tr:hover{background:#fff7ed}
 @media(max-width:380px){
  .branch-grid{grid-template-columns:1fr}
 }
+
+/* Registration fee payment (applicant pays while registering) */
+.payment-box{border:2px solid var(--orange);border-top:4px solid var(--orange);border-radius:var(--radius);background:#fff7ed;padding:16px;margin:18px 0 6px}
+.payment-box h2{margin:0 0 8px;font-size:1.15rem}
+.payment-box .upi-id{font-size:1.15rem;font-weight:800;color:var(--navy);background:#fff;border:1px dashed var(--orange);border-radius:8px;padding:10px 12px;word-break:break-all;text-align:center}
+.check-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:14px;cursor:pointer}
+.check-row input{width:20px;height:20px;flex:none}
+.fee-actions{display:flex;gap:6px;flex-wrap:wrap}
+.fee-actions form{margin:0}
+.badge.fee-verified{background:#ecfdf5;color:#047857;border-color:#047857}
+.badge.fee-paid_pending_verification{background:#fff7ed;color:#9a3412;border-color:var(--orange)}
+.badge.fee-rejected{background:#fef2f2;color:#b91c1c;border-color:#b91c1c}
+.badge.fee-pending{background:#eef2ff;color:var(--navy)}

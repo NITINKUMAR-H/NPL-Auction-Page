@@ -10,8 +10,8 @@ Event: **Nagarjuna Premier League** — the NCET player auction.
 - **Interface:** same as NCET Lost & Found (LostLink) — Deep Navy `#0E2455`
   + NCET Orange `#F6872A` / Deep Orange `#F05819`, glass hero and stat cards,
   orange-gold headline (orange gradient for Bid / Join / Register buttons).
-  The home stat cards show live database counts: departments, registered
-  players, auction rooms, and players sold.
+  The home stat cards show live database counts: departments, fee-verified
+  registered players, auction rooms, and players sold.
 
 ## How to run (simple steps)
 
@@ -61,32 +61,51 @@ SECRET_KEY="a-long-random-secret" python app.py
 
 ## How an auction works
 
-1. **Players register** on the separate Register webpage (`/register-player`):
-   name, USN, Gmail, photo, role. Registrations appear in
-   **Admin → Registered Players** (total count, photo, name, USN, role).
-   A registration fee exists — amount is **to be confirmed**; admin sets it in
-   Admin Dashboard → Registration Fee and marks each player fee-paid manually.
-   There is no payment gateway.
-2. **Only the admin creates a room** (Admin Dashboard → Create Auction Room):
-   room name, purse per branch (points), rules text. All registered players
-   are added to the pool in registration order, so register players first.
+1. **Admin sets the fee first** (Admin Dashboard → Registration Fee): enter
+   the registration fee amount in ₹, the **college UPI ID** applicants pay
+   to, and any payment instructions. Do this **before registrations open**.
+   The real fee amount and college UPI ID are still to be given by the
+   college — they are not hard-coded. If the fee is left blank, the Register
+   page shows "amount to be confirmed by admin" and registrations are saved
+   as fee-pending until the admin sets the fee and verifies payment.
+2. **The applicant pays the fee while registering** on the separate Register
+   webpage (`/register-player`): name, USN, Gmail, photo, role — and, when a
+   fee is set, the applicant pays that amount by UPI to the college UPI ID
+   shown on the page, enters the payment **transaction / reference ID
+   (UTR)**, and ticks "I have paid ₹<amount>". Registration is rejected
+   without the transaction ID and confirmation. There is no online payment
+   gateway: this is UPI payment + UTR verification, so no gateway account or
+   credentials are needed. A gateway such as Razorpay can be added later
+   with a college account.
+3. **Admin verifies each payment** in **Admin → Registered Players**: every
+   registration shows fee status, amount paid, transaction/reference ID and
+   time, with total / verified / pending / rejected counts. Check the UTR
+   against the college UPI account, then click **Verify** (or **Reject**).
+   The admin cannot mark a player paid without the applicant paying during
+   registration. **Only fee-verified players enter the Players Pool and the
+   auction room pool**; pending and rejected players do not. The home
+   "Registered Players" count is the fee-verified count.
+4. **Only the admin creates a room** (Admin Dashboard → Create Auction Room):
+   room name, purse per branch (points), rules text. All fee-verified
+   players are added to the pool in registration order, so verify payments
+   first, then create the room.
    There is no create button anywhere else.
-3. **Branches join** the room from the Auctions page with their department login.
-4. **Admin starts the auction → rules are shown first.** Every branch must read
+5. **Branches join** the room from the Auctions page with their department login.
+6. **Admin starts the auction → rules are shown first.** Every branch must read
    and accept the rules before entering. Admin then clicks **Open Bidding**.
    Rules text is admin-editable per room; the default placeholder is
    "Rules to be added by admin" — official rules are still to be supplied.
-5. **Live bidding:** current player, current bid, leading branch, purse and
+7. **Live bidding:** current player, current bid, leading branch, purse and
    squad count, with **Upcoming / Sold / Unsold** lists on the same screen,
    updating every 2 seconds. Admin hammers **SOLD** or marks **UNSOLD** and the
    next player comes up. Admin can **Stop** (and Resume) at any time.
    The admin has no team and no bid button, and bids recorded by the system
    cannot be edited by anyone, including the admin.
-6. **Team size 11–15:** bidding stops a branch at 15. After the main auction a
+8. **Team size 11–15:** bidding stops a branch at 15. After the main auction a
    team-size check runs; unsold players are re-auctioned **only after** the main
    auction, **only if** a team is below 11, and **only with admin approval**
    (button on the live screen). Results are final only after that check.
-7. **Results (no leaderboard):** one row per sold player — player name, player
+9. **Results (no leaderboard):** one row per sold player — player name, player
    details (USN, role), team, branch, final amount. Unsold players are listed
    as unsold. Past rooms are under **Reports & History**.
 
@@ -97,8 +116,13 @@ SECRET_KEY="a-long-random-secret" python app.py
 
 ## Changing things
 
-- **Registration fee:** Admin Dashboard → Registration Fee (blank shows
-  "amount to be confirmed").
+- **Registration fee + college UPI ID:** Admin Dashboard → Registration Fee.
+  Set the ₹ amount, college UPI ID and payment instructions before
+  registrations open. Blank fee shows "amount to be confirmed by admin" and
+  registrations stay fee-pending. Applicants pay by UPI while registering
+  and enter their transaction/reference ID (UTR); admin verifies or rejects
+  each payment in Admin → Registered Players. Only verified players enter
+  the pool.
 - **Rules:** set at room creation, or edit later on the live screen
   (Admin controls → Edit rules text).
 - **Purse:** set per room at creation (points; form default 10000, editable).
@@ -141,7 +165,10 @@ deployment, move to PostgreSQL + object storage later.
 
 ## Still open (not invented in code)
 
-- Registration fee amount
+- Registration fee amount and college UPI ID (admin enters both in
+  Admin Dashboard → Registration Fee; not hard-coded)
+- Online payment gateway (not used — UPI + UTR verification; Razorpay etc.
+  can be added later with a college account)
 - Official auction rules text
 - Final front-page design
 - NCET photo/logo reuse permission

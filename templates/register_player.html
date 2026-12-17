@@ -21,9 +21,17 @@
     <div class="flash {{ category }}">{{ message }}</div>
   {% endfor %}
   <h1>Register for the Nagarjuna Premier League Auction</h1>
+  {% if fee_amount_value > 0 %}
+  <p class="muted">Registration fee: <strong>{{ fee_amount }}</strong>.
+    <strong>You must pay the fee yourself while registering.</strong>
+    Pay by UPI, then enter the transaction / reference ID (UTR) below.
+    Registration is not complete without payment.</p>
+  {% else %}
   <p class="muted">Registration fee:
-    <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
-    Your registration is saved here and shown to the admin; the admin marks the fee as paid.</p>
+    <strong>amount to be confirmed by admin</strong>.
+    You can register now; your fee status will stay pending until the
+    admin confirms the fee and verifies your payment.</p>
+  {% endif %}
   <div class="card">
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -40,6 +48,29 @@
     </select>
     <label for="photo">Photo (PNG/JPG/WEBP/GIF, max 2 MB)</label>
     <input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+    {% if fee_amount_value > 0 %}
+    <section class="payment-box" aria-label="Registration fee payment">
+      <h2>Pay registration fee: {{ fee_amount }}</h2>
+      {% if fee_upi_id %}
+      <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
+      <p class="upi-id">{{ fee_upi_id }}</p>
+      {% else %}
+      <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
+      {% endif %}
+      {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
+      <label for="fee_txn_ref">Payment transaction / reference ID (UTR)</label>
+      <input id="fee_txn_ref" name="fee_txn_ref" required
+             value="{{ form.get('fee_txn_ref','') }}"
+             placeholder="Enter UTR / transaction reference ID" autocomplete="off">
+      <label class="check-row" for="fee_confirmed">
+        <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
+               {% if form.get('fee_confirmed') %}checked{% endif %}>
+        <span>I have paid {{ fee_amount }}</span>
+      </label>
+      <p class="muted">After you submit, the admin verifies your payment.
+        You enter the auction pool only after verification.</p>
+    </section>
+    {% endif %}
     <p><button class="btn btn-primary" type="submit">Register</button></p>
   </form></div>
   <p><a href="{{ url_for('home') }}">← Back to the auction home page</a></p>

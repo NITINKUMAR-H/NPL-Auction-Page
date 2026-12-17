@@ -63,23 +63,34 @@ for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24
             "photo": (io.BytesIO(PNG), f"p{i}.png")}
     r = c.post("/register-player", data=data, content_type="multipart/form-data",
                follow_redirects=True)
-    check(f"register player {i} with photo", b"Registration saved" in r.data)
+    check(f"register player {i} with photo, fee pending (fee unset)",
+          b"Registration saved" in r.data and b"fee status is pending" in r.data)
 r = post(c, "/register-player", {"name": "Dup", "usn": "1NC24CS001",
                                  "gmail": "dup@gmail.com", "role": "Bowler"})
 check("duplicate USN rejected", b"already registered" in r.data)
 r = c.get("/")
-check("home registered players count matches database",
-      b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
+check("home count is fee-verified players only (3 pending = 0)",
+      b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data)
+r = c.get("/players")
+check("pending players are not in the auction pool",
+      b"Test One" not in r.data and b"No fee-verified players yet" in r.data)
 
-# Admin login, sees registered players, fee toggle + fee setting
+# Admin login, sees registered players, verifies fee payments + fee setting
 r = login(c, "admin", "admin123")
 check("admin login", b"Admin Dashboard" in r.data)
 r = c.get("/admin/registered-players")
 check("admin sees registered players + total + photo",
-      b"Total registered: 3" in r.data and b"Test One" in r.data and b"/uploads/" in r.data)
-r = post(c, "/admin/players/1/fee")
-check("admin fee-paid toggle", b"Paid" in r.data)
-r = post(c, "/admin/settings/fee", {"fee_amount": ""})
+      b"Total registered: 3" in r.data and b"Test One" in r.data and b"/uploads/" in r.data
+      and b"Pending" in r.data)
+for pid in (1, 2, 3):
+    r = post(c, f"/admin/players/{pid}/fee/verify")
+check("admin verifies fee payments", b"Fee payment verified" in r.data
+      and b"Fee-verified:" in r.data)
+r = c.get("/")
+check("home count rises after fee verification",
+      b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
+r = post(c, "/admin/settings/fee", {"fee_amount": "", "fee_upi_id": "",
+                                    "fee_instructions": ""})
 check("fee setting saved (blank = to be confirmed)", b"amount to be confirmed" in r.data)
 r = post(c, "/admin/players/1/base-price", {"base_price": "500"})
 check("admin edits base price in pool", b"Base price updated" in r.data)
@@ -178,10 +189,58 @@ check("my squad shows bought player + purse", b"Test Two" in r.data and b"9900" 
 r = c.get("/reports")
 check("reports & history lists room", b"Test Auction" in r.data)
 
+# Applicant pays the fee while registering (fee + college UPI set by admin)
+r = post(c, "/admin/settings/fee",
+         {"fee_amount": "200", "fee_upi_id": "testcollege@okbank",
+          "fee_instructions": "Write your USN in the UPI payment note"})
+check("admin sets fee amount + college UPI ID",
+      b"Registration fee and UPI payment settings saved" in r.data)
+r = c.get("/register-player")
+check("register page shows fee, UPI ID and transaction field",
+      "₹200".encode() in r.data and b"testcollege@okbank" in r.data
+      and b"transaction / reference ID (UTR)" in r.data
+      and b"I have paid" in r.data)
+r = post(c, "/register-player",
+         {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
+          "role": "Bowler"})
+check("registration without payment is rejected",
+      b"not complete without payment" in r.data
+      and b"Total registered: 4" not in c.get("/admin/registered-players").data)
+r = post(c, "/register-player",
+         {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
+          "role": "Bowler", "fee_txn_ref": "UTR123456789", "fee_confirmed": "yes"})
+check("applicant pays during registration -> pending verification",
+      b"pending admin verification" in r.data)
+r = c.get("/admin/registered-players")
+check("admin sees payment status, amount and transaction ref",
+      b"Paid" in r.data and b"pending verification" in r.data
+      and b"UTR123456789" in r.data and "₹200".encode() in r.data)
+r = c.get("/players")
+check("paid-but-unverified player is not in the pool yet",
+      b"Test Four" not in r.data)
+r = c.get("/")
+check("home count excludes unverified payment",
+      b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
+r = post(c, "/admin/players/4/fee/verify")
+check("admin verifies applicant payment", b"Fee payment verified" in r.data)
+r = c.get("/players")
+check("verified player enters the pool", b"Test Four" in r.data)
+r = c.get("/")
+check("home count includes newly verified player",
+      b"<b>4</b><span>REGISTERED PLAYERS</span>" in r.data)
+post(c, "/register-player",
+     {"name": "Test Five", "usn": "1NC24CS005", "gmail": "test5@gmail.com",
+      "role": "Batsman", "fee_txn_ref": "UTR987654321", "fee_confirmed": "yes"})
+r = post(c, "/admin/players/5/fee/reject")
+check("admin rejects a fee payment", b"Fee payment rejected" in r.data
+      and b"Rejected" in r.data)
+r = c.get("/players")
+check("rejected player does not enter the pool", b"Test Five" not in r.data)
+
 # Stop control on a fresh room; player pool contains only real registrations
 r = c.get("/admin/registered-players")
 check("registered players are only real registrations (no sample players)",
-      b"Total registered: 3" in r.data and b"Test One" in r.data)
+      b"Total registered: 5" in r.data and b"Test One" in r.data)
 post(c, "/admin/rooms", {"name": "Stop Test", "purse": "5000", "rules_text": ""})
 post(c, "/admin/rooms/2/start")
 post(c, "/admin/rooms/2/open-bidding")

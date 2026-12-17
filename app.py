@@ -91,6 +91,11 @@ CREATE TABLE IF NOT EXISTS players (
     role TEXT NOT NULL DEFAULT 'Other',
     base_price INTEGER NOT NULL DEFAULT 100,
     fee_paid INTEGER NOT NULL DEFAULT 0,
+    fee_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (fee_status IN ('pending','paid_pending_verification','verified','rejected')),
+    fee_amount_snapshot REAL,
+    fee_txn_ref TEXT NOT NULL DEFAULT '',
+    fee_paid_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS rooms (
@@ -140,7 +145,25 @@ def init_db():
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.executescript(SCHEMA)
-    db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('fee_amount','')")
+    # Safe migration for databases created before applicant fee payment:
+    # add the new player columns only when they are missing.
+    player_columns = {row[1] for row in db.execute("PRAGMA table_info(players)")}
+    migrations = {
+        "fee_status": "ALTER TABLE players ADD COLUMN fee_status TEXT NOT NULL DEFAULT 'pending'",
+        "fee_amount_snapshot": "ALTER TABLE players ADD COLUMN fee_amount_snapshot REAL",
+        "fee_txn_ref": "ALTER TABLE players ADD COLUMN fee_txn_ref TEXT NOT NULL DEFAULT ''",
+        "fee_paid_at": "ALTER TABLE players ADD COLUMN fee_paid_at TEXT",
+    }
+    for column, statement in migrations.items():
+        if column not in player_columns:
+            db.execute(statement)
+    if "fee_paid" in player_columns:
+        # Players the admin had already marked paid under the old manual
+        # toggle stay eligible; everyone else starts as pending.
+        db.execute("UPDATE players SET fee_status='verified', fee_paid=1"
+                   " WHERE fee_paid=1 AND fee_status='pending'")
+    for key in ("fee_amount", "fee_upi_id", "fee_instructions"):
+        db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?, '')", (key,))
     # Seed admin + one login per branch/department (default logins, see README).
     admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
     branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
@@ -166,18 +189,59 @@ def current_user():
     return get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
 
 
+def parse_fee_amount(value):
+    """Return the configured fee as a float; 0 means not set / to be confirmed.
+
+    Accepts the old free-text setting too (for example a rupee-prefixed amount) so an
+    existing database keeps working after this update.
+    """
+    if value is None:
+        return 0.0
+    text = str(value).strip().replace(",", "")
+    if not text:
+        return 0.0
+    try:
+        amount = float(text)
+    except ValueError:
+        match = re.search(r"\d+(?:\.\d{1,2})?", text)
+        amount = float(match.group(0)) if match else 0.0
+    return amount if amount > 0 else 0.0
+
+
+def format_fee(amount):
+    amount = parse_fee_amount(amount)
+    if not amount:
+        return ""
+    return f"\u20b9{amount:,.0f}" if amount.is_integer() else f"\u20b9{amount:,.2f}"
+
+
+def fee_settings(db=None):
+    db = db or get_db()
+    values = {row["key"]: row["value"] for row in db.execute(
+        "SELECT key, value FROM settings"
+        " WHERE key IN ('fee_amount','fee_upi_id','fee_instructions')")}
+    amount = parse_fee_amount(values.get("fee_amount", ""))
+    return {
+        "fee_amount": format_fee(amount),
+        "fee_amount_value": amount,
+        "fee_amount_input": (f"{amount:.0f}" if amount.is_integer() else f"{amount:.2f}")
+        if amount else "",
+        "fee_upi_id": values.get("fee_upi_id", "").strip(),
+        "fee_instructions": values.get("fee_instructions", "").strip(),
+    }
+
+
 @app.context_processor
 def inject_globals():
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(16)
-    fee = ""
     try:
-        row = get_db().execute("SELECT value FROM settings WHERE key='fee_amount'").fetchone()
-        fee = row["value"] if row else ""
+        fee = fee_settings()
     except sqlite3.Error:
-        pass
+        fee = {"fee_amount": "", "fee_amount_value": 0.0, "fee_amount_input": "",
+               "fee_upi_id": "", "fee_instructions": ""}
     return {"user": current_user(), "csrf_token": session["csrf_token"],
-            "fee_amount": fee, "departments": DEPARTMENTS}
+            "departments": DEPARTMENTS, **fee}
 
 
 @app.before_request
@@ -308,7 +372,8 @@ def home():
     stats = db.execute(
         "SELECT"
         " (SELECT COUNT(*) FROM users WHERE role='branch') AS departments,"
-        " (SELECT COUNT(*) FROM players) AS registered_players,"
+        " (SELECT COUNT(*) FROM players WHERE fee_status='verified')"
+        " AS registered_players,"
         " (SELECT COUNT(*) FROM rooms) AS auction_rooms,"
         " (SELECT COUNT(*) FROM room_players WHERE status='sold') AS players_sold"
     ).fetchone()
@@ -325,8 +390,10 @@ def auctions():
 
 @app.route("/players")
 def players_pool():
+    # Only fee-verified applicants enter the public/auction pool.
     players = get_db().execute(
-        "SELECT * FROM players ORDER BY created_at, id").fetchall()
+        "SELECT * FROM players WHERE fee_status='verified'"
+        " ORDER BY created_at, id").fetchall()
     return render_template("players.html", players=players)
 
 
@@ -360,15 +427,23 @@ def uploaded_photo(filename):
 def register_player():
     """Standalone player registration page (separate webpage).
 
-    Backend-linked to the admin area: every registration saved here appears
-    in Admin -> Registered Players. No payment gateway: the fee amount is
-    an admin-editable setting and admin marks fee-paid manually.
+    The applicant pays the registration fee while registering. When the
+    admin has set a fee, the applicant pays by UPI to the college UPI ID
+    shown on the page and must enter the transaction/reference ID (UTR)
+    and confirm payment before the registration is saved. The payment then
+    waits for admin verification; only verified players enter the pool.
+    If no fee is set yet, registration is saved as fee-pending.
+    Backend-linked to Admin -> Registered Players.
     """
+    db = get_db()
+    fee = fee_settings(db)
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         usn = request.form.get("usn", "").strip().upper()
         gmail = request.form.get("gmail", "").strip().lower()
         role = request.form.get("role", "Other").strip()
+        txn_ref = request.form.get("fee_txn_ref", "").strip().upper()
+        fee_confirmed = request.form.get("fee_confirmed") == "yes"
         errors = []
         if len(name) < 2:
             errors.append("Enter your full name.")
@@ -378,6 +453,15 @@ def register_player():
             errors.append("Enter a valid Gmail address (ending in @gmail.com).")
         if role not in ROLES:
             role = "Other"
+        if fee["fee_amount_value"] > 0:
+            if not fee_confirmed:
+                errors.append(
+                    f"Pay the registration fee ({fee['fee_amount']}) and tick "
+                    f"\"I have paid {fee['fee_amount']}\" to complete registration.")
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9\-/]{5,39}", txn_ref):
+                errors.append(
+                    "Enter the payment transaction / reference ID (UTR) from "
+                    "your UPI payment. Registration is not complete without payment.")
         photo_name = ""
         photo = request.files.get("photo")
         if photo and photo.filename:
@@ -386,23 +470,43 @@ def register_player():
                 errors.append("Photo must be a PNG, JPG, JPEG, WEBP or GIF image.")
             else:
                 photo_name = f"{secrets.token_hex(12)}.{ext}"
-        db = get_db()
         if not errors and db.execute("SELECT 1 FROM players WHERE usn=?", (usn,)).fetchone():
             errors.append("This USN is already registered.")
+        if not errors and txn_ref and db.execute(
+                "SELECT 1 FROM players WHERE fee_txn_ref=? AND fee_txn_ref<>''",
+                (txn_ref,)).fetchone():
+            errors.append("This payment transaction / reference ID is already used "
+                          "for another registration.")
         if errors:
             for e in errors:
                 flash(e, "error")
-            return render_template("register_player.html", roles=ROLES,
-                                   form={"name": name, "usn": usn, "gmail": gmail, "role": role})
+            return render_template(
+                "register_player.html", roles=ROLES,
+                form={"name": name, "usn": usn, "gmail": gmail, "role": role,
+                      "fee_txn_ref": txn_ref, "fee_confirmed": fee_confirmed})
         if photo_name:
             os.makedirs(UPLOAD_DIR, exist_ok=True)
             photo.save(os.path.join(UPLOAD_DIR, photo_name))
-        db.execute(
-            "INSERT INTO players(name,usn,gmail,photo,role) VALUES(?,?,?,?,?)",
-            (name, usn, gmail, photo_name, role))
+        if fee["fee_amount_value"] > 0:
+            db.execute(
+                "INSERT INTO players(name,usn,gmail,photo,role,fee_status,"
+                "fee_amount_snapshot,fee_txn_ref,fee_paid_at)"
+                " VALUES(?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
+                (name, usn, gmail, photo_name, role,
+                 fee["fee_amount_value"], txn_ref))
+            message = ("Registration saved. Your fee payment has been submitted "
+                       "and is pending admin verification. You will enter the "
+                       "auction pool after the admin verifies your payment.")
+        else:
+            db.execute(
+                "INSERT INTO players(name,usn,gmail,photo,role,fee_status)"
+                " VALUES(?,?,?,?,?,'pending')",
+                (name, usn, gmail, photo_name, role))
+            message = ("Registration saved. The registration fee amount is to "
+                       "be confirmed by the admin, so your fee status is pending. "
+                       "You will enter the auction pool after fee verification.")
         db.commit()
-        flash("Registration saved. The admin can now see you in Registered Players. "
-              "Please pay the registration fee as instructed by the admin.", "success")
+        flash(message, "success")
         return redirect(url_for("register_player"))
     return render_template("register_player.html", roles=ROLES, form={})
 
@@ -619,6 +723,11 @@ def admin_dashboard():
     rooms = db.execute("SELECT * FROM rooms ORDER BY id DESC").fetchall()
     counts = {
         "players": db.execute("SELECT COUNT(*) c FROM players").fetchone()["c"],
+        "verified_players": db.execute(
+            "SELECT COUNT(*) c FROM players WHERE fee_status='verified'").fetchone()["c"],
+        "pending_players": db.execute(
+            "SELECT COUNT(*) c FROM players WHERE fee_status IN"
+            " ('pending','paid_pending_verification')").fetchone()["c"],
         "rooms": len(rooms),
         "branches": db.execute("SELECT COUNT(*) c FROM users WHERE role='branch'").fetchone()["c"],
     }
@@ -630,16 +739,38 @@ def admin_dashboard():
 @admin_required
 def admin_registered_players():
     players = get_db().execute("SELECT * FROM players ORDER BY created_at, id").fetchall()
-    return render_template("admin_players.html", players=players, total=len(players))
+    counts = {
+        "total": len(players),
+        "verified": sum(1 for p in players if p["fee_status"] == "verified"),
+        "pending": sum(1 for p in players
+                       if p["fee_status"] in ("pending", "paid_pending_verification")),
+        "rejected": sum(1 for p in players if p["fee_status"] == "rejected"),
+    }
+    return render_template("admin_players.html", players=players,
+                           total=len(players), counts=counts)
 
 
-@app.route("/admin/players/<int:player_id>/fee", methods=["POST"])
+@app.route("/admin/players/<int:player_id>/fee/<action>", methods=["POST"])
 @admin_required
-def admin_toggle_fee(player_id):
+def admin_fee_decision(player_id, action):
+    """Verify or reject the applicant's own fee payment.
+
+    The admin cannot mark a player paid without the applicant paying during
+    registration; this only confirms (or rejects) that payment. Verified
+    players enter the auction pool, rejected/pending players do not.
+    """
+    if action not in ("verify", "reject"):
+        abort(404, "Unknown fee action.")
     db = get_db()
-    db.execute("UPDATE players SET fee_paid = 1 - fee_paid WHERE id=?", (player_id,))
+    player = db.execute("SELECT * FROM players WHERE id=?", (player_id,)).fetchone()
+    if player is None:
+        abort(404, "Player not found.")
+    status = "verified" if action == "verify" else "rejected"
+    db.execute("UPDATE players SET fee_status=?, fee_paid=? WHERE id=?",
+               (status, 1 if status == "verified" else 0, player_id))
     db.commit()
-    flash("Fee-paid status updated.", "success")
+    flash(f"Fee payment {'verified' if status == 'verified' else 'rejected'} "
+          f"for {player['name']}.", "success")
     return redirect(url_for("admin_registered_players"))
 
 
@@ -663,12 +794,29 @@ def admin_base_price(player_id):
 @app.route("/admin/settings/fee", methods=["POST"])
 @admin_required
 def admin_fee_setting():
-    value = request.form.get("fee_amount", "").strip()
+    raw_amount = request.form.get("fee_amount", "").strip()
+    upi_id = request.form.get("fee_upi_id", "").strip()
+    instructions = request.form.get("fee_instructions", "").strip()
+    amount = parse_fee_amount(raw_amount)
+    if raw_amount and amount <= 0:
+        flash("Registration fee must be a number greater than 0, or blank for "
+              "'amount to be confirmed'.", "error")
+        return redirect(url_for("admin_dashboard"))
+    if upi_id and not re.fullmatch(r"[A-Za-z0-9._\-]{2,}@[A-Za-z]{2,}[A-Za-z0-9._\-]*", upi_id):
+        flash("Enter a valid college UPI ID (for example name@okbank), or leave it blank.",
+              "error")
+        return redirect(url_for("admin_dashboard"))
+    if len(instructions) > 1000:
+        flash("Payment instructions are too long (max 1000 characters).", "error")
+        return redirect(url_for("admin_dashboard"))
     db = get_db()
-    db.execute("INSERT INTO settings(key,value) VALUES('fee_amount',?)"
-               " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,))
+    for key, value in (("fee_amount", f"{amount:.2f}" if amount else ""),
+                       ("fee_upi_id", upi_id),
+                       ("fee_instructions", instructions)):
+        db.execute("INSERT INTO settings(key,value) VALUES(?,?)"
+                   " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
     db.commit()
-    flash("Registration fee setting saved." if value else
+    flash("Registration fee and UPI payment settings saved." if amount else
           "Fee cleared — the register page will show 'amount to be confirmed'.", "success")
     return redirect(url_for("admin_dashboard"))
 
@@ -693,12 +841,15 @@ def admin_create_room():
     cur = db.execute("INSERT INTO rooms(name,purse,rules_text) VALUES(?,?,?)",
                      (name, purse, rules_text))
     room_id = cur.lastrowid
-    players = db.execute("SELECT id FROM players ORDER BY created_at, id").fetchall()
+    # Only fee-verified applicants enter the bidding pool.
+    players = db.execute(
+        "SELECT id FROM players WHERE fee_status='verified'"
+        " ORDER BY created_at, id").fetchall()
     for i, p in enumerate(players, start=1):
         db.execute("INSERT INTO room_players(room_id,player_id,order_no) VALUES(?,?,?)",
                    (room_id, p["id"], i))
     db.commit()
-    flash(f"Room '{name}' created with {len(players)} players. "
+    flash(f"Room '{name}' created with {len(players)} fee-verified players. "
           "Branches can now see and join it on the Auctions page.", "success")
     return redirect(url_for("lobby", room_id=room_id))
 
