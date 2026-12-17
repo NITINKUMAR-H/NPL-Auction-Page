@@ -6,13 +6,12 @@ Backend  : Python + Flask
 Database : SQLite (single file, created automatically)
 
 Run:  python app.py   then open http://127.0.0.1:5000
-See README.md for demo logins and how to change fee / rules / purse.
+See README.md for default logins and how to change fee / rules / purse.
 """
 import os
 import re
 import secrets
 import sqlite3
-import sys
 from functools import wraps
 
 from flask import (
@@ -92,7 +91,6 @@ CREATE TABLE IF NOT EXISTS players (
     role TEXT NOT NULL DEFAULT 'Other',
     base_price INTEGER NOT NULL DEFAULT 100,
     fee_paid INTEGER NOT NULL DEFAULT 0,
-    is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS rooms (
@@ -138,12 +136,12 @@ CREATE TABLE IF NOT EXISTS bids (
 """
 
 
-def init_db(seed_demo=False):
+def init_db():
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.executescript(SCHEMA)
     db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('fee_amount','')")
-    # Seed admin + one login per branch/department (demo defaults, see README).
+    # Seed admin + one login per branch/department (default logins, see README).
     admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
     branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
     if not db.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
@@ -156,33 +154,8 @@ def init_db(seed_demo=False):
                 "INSERT INTO users(username,password_hash,role,branch_name,display_name)"
                 " VALUES(?,?,?,?,?)",
                 (username, generate_password_hash(branch_pw), "branch", short, full))
-    if seed_demo:
-        seed_demo_players(db)
     db.commit()
     db.close()
-
-
-def seed_demo_players(db):
-    """Clearly-labelled sample players so bidding can be tested immediately."""
-    samples = [
-        ("Demo Player 01", "DEMO001", "Batsman", 500), ("Demo Player 02", "DEMO002", "Bowler", 400),
-        ("Demo Player 03", "DEMO003", "All-rounder", 600), ("Demo Player 04", "DEMO004", "Wicket Keeper", 450),
-        ("Demo Player 05", "DEMO005", "Batsman", 300), ("Demo Player 06", "DEMO006", "Bowler", 300),
-        ("Demo Player 07", "DEMO007", "All-rounder", 350), ("Demo Player 08", "DEMO008", "Batsman", 250),
-        ("Demo Player 09", "DEMO009", "Bowler", 250), ("Demo Player 10", "DEMO010", "All-rounder", 200),
-        ("Demo Player 11", "DEMO011", "Batsman", 200), ("Demo Player 12", "DEMO012", "Bowler", 200),
-        ("Demo Player 13", "DEMO013", "Wicket Keeper", 200), ("Demo Player 14", "DEMO014", "All-rounder", 150),
-        ("Demo Player 15", "DEMO015", "Batsman", 150), ("Demo Player 16", "DEMO016", "Bowler", 150),
-        ("Demo Player 17", "DEMO017", "All-rounder", 100), ("Demo Player 18", "DEMO018", "Batsman", 100),
-        ("Demo Player 19", "DEMO019", "Bowler", 100), ("Demo Player 20", "DEMO020", "All-rounder", 100),
-        ("Demo Player 21", "DEMO021", "Batsman", 100), ("Demo Player 22", "DEMO022", "Bowler", 100),
-        ("Demo Player 23", "DEMO023", "Wicket Keeper", 100), ("Demo Player 24", "DEMO024", "All-rounder", 100),
-    ]
-    for name, usn, role, base in samples:
-        db.execute(
-            "INSERT OR IGNORE INTO players(name,usn,gmail,role,base_price,fee_paid,is_demo)"
-            " VALUES(?,?,?,?,?,1,1)",
-            (name, usn, f"{usn.lower()}@example.com", role, base))
 
 
 # ---------------------------------------------------------------- helpers
@@ -700,17 +673,6 @@ def admin_fee_setting():
     return redirect(url_for("admin_dashboard"))
 
 
-@app.route("/admin/seed-demo", methods=["POST"])
-@admin_required
-def admin_seed_demo():
-    db = get_db()
-    seed_demo_players(db)
-    db.commit()
-    flash("Demo players added (labelled DEMO). Delete them from the database before a real auction.",
-          "success")
-    return redirect(url_for("admin_registered_players"))
-
-
 @app.route("/admin/rooms", methods=["POST"])
 @admin_required
 def admin_create_room():
@@ -856,7 +818,7 @@ def handle_error(err):
                            message=getattr(err, "description", None) or messages.get(err.code, "Error.")), err.code
 
 
-init_db(seed_demo=("--seed-demo" in sys.argv) or os.environ.get("SEED_DEMO") == "1")
+init_db()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))

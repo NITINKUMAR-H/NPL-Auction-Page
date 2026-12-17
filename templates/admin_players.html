@@ -11,7 +11,7 @@
 <tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Fee paid</th></tr>
 {% for p in players %}
 <tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
-<td><strong>{{ p.name }}</strong>{% if p.is_demo %} <span class="badge">DEMO</span>{% endif %}</td>
+<td><strong>{{ p.name }}</strong></td>
 <td>{{ p.usn }}</td><td>{{ p.gmail }}</td><td>{{ p.role }}</td><td>{{ p.base_price }}</td>
 <td><form method="post" action="{{ url_for('admin_toggle_fee', player_id=p.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

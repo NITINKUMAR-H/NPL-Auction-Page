@@ -32,11 +32,7 @@
   <input id="fee_amount" name="fee_amount" value="{{ fee_amount }}" placeholder="e.g. Rs. 200">
   <p><button class="btn btn-navy" type="submit">Save Fee Setting</button></p>
 </form>
-<form method="post" action="{{ url_for('admin_seed_demo') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button class="btn" type="submit">Add Demo Players (for testing)</button>
-  <span class="muted">Sample players labelled DEMO, so bidding can be tested immediately.</span>
-</form></section>
+</section>
 
 <h2>Rooms</h2>
 {% if rooms %}<div class="table-wrap"><table>

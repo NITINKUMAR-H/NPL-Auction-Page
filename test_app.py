@@ -178,10 +178,10 @@ check("my squad shows bought player + purse", b"Test Two" in r.data and b"9900" 
 r = c.get("/reports")
 check("reports & history lists room", b"Test Auction" in r.data)
 
-# Stop control on a fresh room + demo seed
-post(c, "/admin/seed-demo")
+# Stop control on a fresh room; player pool contains only real registrations
 r = c.get("/admin/registered-players")
-check("demo seed adds labelled DEMO players", b"DEMO" in r.data)
+check("registered players are only real registrations (no sample players)",
+      b"Total registered: 3" in r.data and b"Test One" in r.data)
 post(c, "/admin/rooms", {"name": "Stop Test", "purse": "5000", "rules_text": ""})
 post(c, "/admin/rooms/2/start")
 post(c, "/admin/rooms/2/open-bidding")

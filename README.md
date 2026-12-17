@@ -27,16 +27,10 @@ python app.py
 
 Then open **http://127.0.0.1:5000**
 
-Optional — add clearly-labelled DEMO players so you can test bidding at once:
 
-```bash
-python app.py --seed-demo
-# or, after logging in as admin: Admin Dashboard -> "Add Demo Players"
-```
+## Default logins — CHANGE THESE before real use
 
-## Demo logins — CHANGE THESE before real use
-
-These are demo defaults only. Passwords are stored hashed, never in plain text.
+These are default logins only. Passwords are stored hashed, never in plain text.
 
 | Username | Password | Who |
 |---|---|---|

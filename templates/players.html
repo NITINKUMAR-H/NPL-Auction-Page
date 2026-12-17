@@ -7,7 +7,7 @@
 <tr><th>Photo</th><th>Player</th><th>USN</th><th>Role</th><th>Base price (points)</th></tr>
 {% for p in players %}
 <tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="">{% endif %}</td>
-<td><strong>{{ p.name }}</strong>{% if p.is_demo %} <span class="badge">DEMO</span>{% endif %}</td>
+<td><strong>{{ p.name }}</strong></td>
 <td>{{ p.usn }}</td><td>{{ p.role }}</td>
 <td>{% if user and user.role == 'admin' %}
   <form method="post" action="{{ url_for('admin_base_price', player_id=p.id) }}" style="display:flex;gap:.4rem">
