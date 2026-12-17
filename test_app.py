@@ -40,8 +40,13 @@ def login(client, username, password):
 c = auction.app.test_client()
 
 r = c.get("/")
-check("home 200 + headline + stats", r.status_code == 200
-      and b"Innovate. Ignite. Inspire." in r.data and b"15000+" in r.data)
+check("home 200 + headline + live stats", r.status_code == 200
+      and b"Innovate. Ignite." in r.data
+      and b"<b>11</b><span>DEPARTMENTS</span>" in r.data
+      and b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data
+      and b"<b>0</b><span>AUCTION ROOMS</span>" in r.data
+      and b"<b>0</b><span>PLAYERS SOLD</span>" in r.data
+      and b"15000+" not in r.data)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
@@ -61,6 +66,9 @@ for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24
 r = post(c, "/register-player", {"name": "Dup", "usn": "1NC24CS001",
                                  "gmail": "dup@gmail.com", "role": "Bowler"})
 check("duplicate USN rejected", b"already registered" in r.data)
+r = c.get("/")
+check("home registered players count matches database",
+      b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
 
 # Admin login, sees registered players, fee toggle + fee setting
 r = login(c, "admin", "admin123")
@@ -160,6 +168,10 @@ r = c.get(f"/rooms/{room_id}/results")
 check("final results: sold rows + unsold listed, no leaderboard",
       b"Final results" in r.data and b"Test Two" in r.data and b"CSE" in r.data
       and b"leaderboard" not in r.data.lower())
+r = c.get("/")
+check("home room and sold counts match database",
+      b"<b>1</b><span>AUCTION ROOMS</span>" in r.data
+      and b"<b>2</b><span>PLAYERS SOLD</span>" in r.data)
 r = b.get("/my-squad")
 check("my squad shows bought player + purse", b"Test Two" in r.data and b"9900" in r.data)
 r = c.get("/reports")

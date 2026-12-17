@@ -14,10 +14,10 @@
     <a class="btn btn-dark" href="{{ url_for('auctions') }}">View Live Auction</a>
   </div>
   <div class="hero-stats">
-    <div class="stat-card"><b>11</b><span>Programmes</span></div>
-    <div class="stat-card"><b>500+</b><span>Faculty</span></div>
-    <div class="stat-card"><b>1000+</b><span>Placements</span></div>
-    <div class="stat-card"><b>15000+</b><span>Global Alumni</span></div>
+    <div class="stat-card"><b>{{ stats.departments }}</b><span>DEPARTMENTS</span></div>
+    <div class="stat-card"><b>{{ stats.registered_players }}</b><span>REGISTERED PLAYERS</span></div>
+    <div class="stat-card"><b>{{ stats.auction_rooms }}</b><span>AUCTION ROOMS</span></div>
+    <div class="stat-card"><b>{{ stats.players_sold }}</b><span>PLAYERS SOLD</span></div>
   </div>
   <p class="motto">Innovate. Ignite. Inspire. &nbsp;|&nbsp; Est. 2001 &nbsp;|&nbsp; 25+ Years of Excellence &nbsp;|&nbsp; Devanahalli, Bengaluru</p>
 </section>

@@ -9,7 +9,9 @@ Motto: **Innovate. Ignite. Inspire.**
 - **Database:** SQLite (one file, created automatically)
 - **Interface:** same as NCET Lost & Found (LostLink) — Deep Navy `#0E2455`
   + NCET Orange `#F6872A` / Deep Orange `#F05819`, glass hero and stat cards,
-  orange-gold headline (orange gradient for Bid / Join / Register buttons)
+  orange-gold headline (orange gradient for Bid / Join / Register buttons).
+  The home stat cards show live database counts: departments, registered
+  players, auction rooms, and players sold.
 
 ## How to run (simple steps)
 

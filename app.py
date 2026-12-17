@@ -329,9 +329,17 @@ def advance_to_next_player(db, room_id):
 # ---------------------------------------------------------------- public pages
 @app.route("/")
 def home():
-    rooms = get_db().execute(
+    db = get_db()
+    rooms = db.execute(
         "SELECT * FROM rooms ORDER BY created_at DESC, id DESC LIMIT 6").fetchall()
-    return render_template("home.html", rooms=rooms)
+    stats = db.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM users WHERE role='branch') AS departments,"
+        " (SELECT COUNT(*) FROM players) AS registered_players,"
+        " (SELECT COUNT(*) FROM rooms) AS auction_rooms,"
+        " (SELECT COUNT(*) FROM room_players WHERE status='sold') AS players_sold"
+    ).fetchone()
+    return render_template("home.html", rooms=rooms, stats=stats)
 
 
 @app.route("/auctions")
