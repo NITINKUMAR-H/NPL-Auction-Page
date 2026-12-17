@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Auctions · NCET College Auction{% endblock %}
+{% block content %}
+<h1>Auctions / Events</h1>
+<p class="muted">Rooms are created by the admin only. Branches can see and join them here.</p>
+{% if rooms %}
+<div class="table-wrap"><table>
+<tr><th>Room</th><th>Status</th><th>Purse (points)</th><th>Branches joined</th><th></th></tr>
+{% for room in rooms %}
+<tr><td><strong>{{ room.name }}</strong></td>
+<td><span class="badge {% if room.status == 'live' %}live{% endif %}">{{ room.status }}</span></td>
+<td>{{ room.purse }}</td><td>{{ room.joined }}</td>
+<td><a class="btn btn-primary btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Join</a>
+    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No auction rooms yet.</p>{% endif %}
+{% endblock %}

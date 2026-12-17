@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+{# FRONT PAGE — kept in this one template + static/css/style.css so it is easy
+   to restyle when the final front-page design is given.
+   HERO PHOTO SLOT: replace the .hero gradient in style.css with the NCET
+   "Campus Life" photo once photo/logo reuse permission is confirmed.
+   Do not hotlink NCET photos until then. #}
+<section class="hero">
+  <span class="badge">NAAC A+ · Est. 2001</span>
+  <h1>Innovate. Ignite. Inspire.</h1>
+  <p>Over two decades of shaping innovative minds and future engineers —
+     25+ Years of Excellence at Nagarjuna College of Engineering &amp; Technology, Bengaluru.</p>
+  <p><a class="btn btn-primary" href="{{ url_for('register_player') }}">Register for Auction</a>
+     <a class="btn btn-sage" href="{{ url_for('auctions') }}">View Live Auction</a></p>
+</section>
+
+<section class="card"><div class="stats">
+  <div><div class="num">11</div>Programmes</div>
+  <div><div class="num">500+</div>Faculty</div>
+  <div><div class="num">1000+</div>Placements</div>
+  <div><div class="num">15000+</div>Global Alumni</div>
+</div></section>
+
+<h2>How it works</h2>
+<div class="grid">
+  <div class="card"><h3>1. Players register</h3>
+    <p>Students register on the separate Register page with name, USN, Gmail, photo and role.</p></div>
+  <div class="card"><h3>2. Admin creates the room</h3>
+    <p>Only the admin creates an auction room. Branches see it on the Auctions page and join
+       with their own department login.</p></div>
+  <div class="card"><h3>3. Teams bid live</h3>
+    <p>Rules are shown first, then branches bid live. Upcoming, Sold and Unsold players
+       stay visible during bidding.</p></div>
+</div>
+
+<h2>Branches / Teams</h2>
+<div class="grid">
+  {% for username, short, full in departments %}
+  <div class="card"><h3>{{ short }}</h3><p class="muted">{{ full }}</p></div>
+  {% endfor %}
+</div>
+
+<h2>Live / Upcoming Auctions</h2>
+{% if rooms %}
+  {% for room in rooms %}
+  <div class="card"><strong>{{ room.name }}</strong>
+    <span class="badge {% if room.status == 'live' %}live{% endif %}">{{ room.status }}</span>
+    <span class="muted">Purse: {{ room.purse }} points</span>
+    <p><a class="btn btn-primary btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Join</a>
+       <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></p></div>
+  {% endfor %}
+{% else %}<p class="muted">No auction rooms yet. The admin creates the first room.</p>{% endif %}
+{% endblock %}

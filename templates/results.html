@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Results · {{ state.room.name }}{% endblock %}
+{% block content %}
+<h1>Results — {{ state.room.name }}</h1>
+<p>Status: <span class="badge">{{ state.room.status }}</span>
+{% if state.room.status == 'finished' %}
+  {% if needs_reauction and unsold_count and state.room.phase == 'main' %}
+    · <strong>Not final yet:</strong> a team is below {{ team_min }} players and unsold players
+      remain — results are final only after the team-size check / an admin-approved re-auction.
+  {% else %} · <strong>Final results.</strong>{% endif %}
+{% endif %}</p>
+
+<h2>Sold Players</h2>
+{% if state.sold %}
+<div class="table-wrap"><table>
+<tr><th>Player</th><th>Player details</th><th>Team</th><th>Branch</th><th>Final amount</th></tr>
+{% for p in state.sold %}
+<tr><td><strong>{{ p.name }}</strong></td><td>{{ p.usn }} · {{ p.role }}</td>
+<td>{{ p.sold_branch }}</td><td>{{ p.sold_branch }}</td><td>{{ p.sold_amount }} pts</td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No players sold yet.</p>{% endif %}
+
+<h2>Unsold Players</h2>
+{% if state.unsold %}
+<div class="table-wrap"><table>
+<tr><th>Player</th><th>Player details</th><th>Status</th></tr>
+{% for p in state.unsold %}
+<tr><td><strong>{{ p.name }}</strong></td><td>{{ p.usn }} · {{ p.role }}</td><td>Unsold</td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No unsold players.</p>{% endif %}
+
+<h2>Team sizes (min {{ team_min }}, max {{ team_max }})</h2>
+<ul>{% for s in squads %}<li>{{ s.branch }}: {{ s.squad }} players</li>
+{% else %}<li class="muted">No branch joined this room.</li>{% endfor %}</ul>
+<p><a href="{{ url_for('reports') }}">← Reports &amp; History</a></p>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · NCET College Auction{% endblock %}
+{% block content %}
+<h1>{{ code }}</h1><p>{{ message }}</p>
+<p><a class="btn btn-sage" href="{{ url_for('home') }}">Go to Home</a></p>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Players Pool · NCET College Auction{% endblock %}
+{% block content %}
+<h1>Players Pool</h1>
+{% if players %}
+<div class="table-wrap"><table>
+<tr><th>Photo</th><th>Player</th><th>USN</th><th>Role</th><th>Base price (points)</th></tr>
+{% for p in players %}
+<tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="">{% endif %}</td>
+<td><strong>{{ p.name }}</strong>{% if p.is_demo %} <span class="badge">DEMO</span>{% endif %}</td>
+<td>{{ p.usn }}</td><td>{{ p.role }}</td>
+<td>{% if user and user.role == 'admin' %}
+  <form method="post" action="{{ url_for('admin_base_price', player_id=p.id) }}" style="display:flex;gap:.4rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="base_price" type="number" min="0" value="{{ p.base_price }}" style="width:110px">
+    <button class="btn btn-small" type="submit">Save</button></form>
+{% else %}{{ p.base_price }}{% endif %}</td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No players registered yet.
+  <a href="{{ url_for('register_player') }}">Register as a player</a>.</p>{% endif %}
+{% endblock %}

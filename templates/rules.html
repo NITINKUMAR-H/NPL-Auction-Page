@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Auction Rules · {{ room.name }}{% endblock %}
+{% block content %}
+<h1>Auction Rules — {{ room.name }}</h1>
+<p class="muted">Rules are shown first, before bidding opens. Read them and accept to enter.</p>
+<div class="rules-box">{{ room.rules_text }}</div>
+{% if already_ack %}
+<p class="flash success">Your branch has already accepted these rules.</p>
+<p><a class="btn btn-primary" href="{{ url_for('live_auction', room_id=room.id) }}">Go to Live Auction</a></p>
+{% else %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <p><label><input type="checkbox" required> I have read and accept the auction rules.</label></p>
+  <button class="btn btn-primary" type="submit">Accept Rules &amp; Enter Auction</button>
+</form>
+{% endif %}
+{% endblock %}

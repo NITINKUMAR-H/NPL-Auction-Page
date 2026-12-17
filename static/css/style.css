@@ -1,0 +1,50 @@
+/* NCET College Auction — Sage #9AAD88 + Off-White #F7F5EF + Tomato Red #E94E2C
+   Two muted colours carry the site; tomato red ONLY for main action buttons
+   (Bid / Join / Register). Squint test: only the button should stand out.
+   Front page lives in templates/home.html + this file — easy to restyle. */
+:root{--sage:#9AAD88;--sage-dark:#6f8260;--offwhite:#F7F5EF;--red:#E94E2C;--ink:#2b2b26;--muted:#6b6b60;--line:#ddd8c9;--card:#fffdf7}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--offwhite);color:var(--ink);line-height:1.5}
+a{color:var(--sage-dark)}img{max-width:100%}
+header.site{background:var(--sage);color:#fff;padding:.7rem 1rem}
+header.site .wrap{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;justify-content:space-between;max-width:1100px;margin:auto}
+.brand{font-weight:700;color:#fff;text-decoration:none;font-size:1.05rem}
+.brand small{display:block;font-weight:400;font-size:.78rem;opacity:.92}
+nav.main{display:flex;flex-wrap:wrap;gap:.9rem;align-items:center}
+nav.main a{color:#fff;text-decoration:none;font-size:.95rem}
+nav.main form{display:inline}
+main{max-width:1100px;margin:auto;padding:1rem}
+footer.site{border-top:1px solid var(--line);color:var(--muted);padding:1.2rem 1rem;text-align:center;font-size:.9rem;margin-top:2rem}
+.btn{display:inline-block;border:1px solid var(--sage-dark);background:var(--card);color:var(--ink);padding:.5rem 1rem;border-radius:8px;cursor:pointer;text-decoration:none;font-size:.95rem}
+.btn:hover{filter:brightness(.97)}
+.btn-primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.btn-sage{background:var(--sage);border-color:var(--sage-dark);color:#fff;font-weight:600}
+.btn-small{padding:.25rem .6rem;font-size:.85rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin:0 0 1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1rem}
+.flash{padding:.7rem 1rem;border-radius:8px;margin:0 0 .7rem}
+.flash.success{background:#e6efdc;border:1px solid var(--sage)}
+.flash.error{background:#fbe3dc;border:1px solid var(--red)}
+label{display:block;margin:.7rem 0 .25rem;font-weight:600}
+input,select,textarea{width:100%;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit}
+input[type=checkbox]{width:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{border-bottom:1px solid var(--line);padding:.5rem;text-align:left;vertical-align:middle}
+th{background:#eef2e4}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:1rem}
+.badge{display:inline-block;background:var(--sage);color:#fff;border-radius:999px;padding:.1rem .6rem;font-size:.8rem}
+.badge.live{background:var(--red)}
+.muted{color:var(--muted)} .big{font-size:1.6rem;font-weight:800}
+/* Front page hero — styled slot: replace this gradient with the NCET Campus
+   Life photo once photo/logo reuse permission is confirmed (see home.html). */
+.hero{border-radius:16px;padding:3rem 1.5rem;color:#fff;margin-bottom:1.2rem;
+ background:linear-gradient(135deg,var(--sage-dark),var(--sage) 55%,#c3d2ae)}
+.hero h1{margin:.2rem 0;font-size:2.4rem;line-height:1.15}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;text-align:center}
+.stats .num{font-size:1.7rem;font-weight:800;color:var(--sage-dark)}
+.live-grid{display:grid;grid-template-columns:2fr 1fr;gap:1rem;align-items:start}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.player-photo{width:120px;height:120px;object-fit:cover;border-radius:12px;background:#e8e4d5}
+.thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;background:#e8e4d5;vertical-align:middle}
+.rules-box{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:1rem}
+@media(max-width:760px){.live-grid{grid-template-columns:1fr}.hero h1{font-size:1.8rem}main{padding:.7rem}}

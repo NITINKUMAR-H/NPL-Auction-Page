@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Live Auction · {{ state.room.name }}{% endblock %}
+{% block content %}
+<div id="live-state" data-room-id="{{ state.room.id }}">
+<h1>{{ state.room.name }} — Live Auction</h1>
+<p>Status: <span class="badge {% if state.room.status == 'live' %}live{% endif %}" id="room-status">{{ state.room.status }}{% if state.room.phase == 'reauction' %} · re-auction{% endif %}</span>
+{% if my %} · Your branch: <strong>{{ user.branch_name }}</strong>
+  · Purse remaining: <strong>{{ my.purse_remaining }}</strong> points
+  · Squad: <strong>{{ my.squad }}/{{ team_max }}</strong> (min {{ team_min }}){% endif %}
+{% if user.role == 'admin' %} · <span class="muted">Admin watch-only: no bid button, bids cannot be edited.</span>{% endif %}
+</p>
+
+<div class="live-grid">
+<section class="card">
+  <h2>Current Player</h2>
+  {% if state.current %}
+    {% if state.current.photo %}
+      <img class="player-photo" src="{{ url_for('uploaded_photo', filename=state.current.photo) }}" alt="Photo of {{ state.current.name }}">
+    {% endif %}
+    <p class="big" id="current-player">{{ state.current.name }}</p>
+    <p id="current-meta">{{ state.current.usn }} · {{ state.current.role }} · base {{ state.current.base_price }} pts</p>
+  {% else %}
+    <p class="big" id="current-player">—</p><p id="current-meta" class="muted">No player on the block.</p>
+  {% endif %}
+  <p>Current bid: <strong class="big" id="current-bid">{% if state.room.current_bid %}{{ state.room.current_bid }} pts{% else %}No bid yet{% endif %}</strong><br>
+     Leading branch: <strong id="leading-branch">{{ state.leading_branch or '—' }}</strong></p>
+
+  {% if user.role == 'branch' %}
+    {% if state.room.status == 'live' and state.current %}
+    <form method="post" action="{{ url_for('place_bid', room_id=state.room.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="amount">Your bid (points)</label>
+      <input id="amount" name="amount" type="number" min="1" required
+             value="{{ (state.room.current_bid + 50) if state.room.current_bid else state.current.base_price }}">
+      <p><button class="btn btn-primary" type="submit">Bid</button></p>
+    </form>
+    {% elif state.room.status == 'rules' %}
+      <p class="muted">Rules step: bidding opens when the admin opens it.</p>
+    {% elif state.room.status == 'stopped' %}
+      <p class="muted">Auction stopped by the admin.</p>
+    {% elif state.room.status == 'finished' %}
+      <p>Auction finished. <a href="{{ url_for('results', room_id=state.room.id) }}">See results</a></p>
+    {% else %}<p class="muted">Waiting for the admin to start the auction.</p>{% endif %}
+  {% endif %}
+
+  {% if user.role == 'admin' %}
+  <h3>Admin controls</h3>
+  {% macro admin_btn(action, label, primary=false, disabled=false) %}
+  <form method="post" style="display:inline"
+        action="{{ url_for('admin_room_action', room_id=state.room.id, action=action) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-small {% if primary %}btn-primary{% endif %}" type="submit"
+            {% if disabled %}disabled{% endif %}>{{ label }}</button></form>
+  {% endmacro %}
+  <p>
+    {{ admin_btn('start', 'Start Auction (rules first)', disabled=state.room.status != 'lobby') }}
+    {{ admin_btn('open-bidding', 'Open Bidding', primary=true, disabled=state.room.status != 'rules') }}
+    {{ admin_btn('sold', 'Hammer: SOLD', primary=true, disabled=state.room.status != 'live') }}
+    {{ admin_btn('unsold', 'Mark UNSOLD', disabled=state.room.status != 'live') }}
+    {{ admin_btn('stop', 'Stop Auction', disabled=state.room.status not in ('rules','live')) }}
+    {{ admin_btn('resume', 'Resume', disabled=state.room.status != 'stopped') }}
+  </p>
+  {% if state.room.status == 'finished' %}
+    <h3>Team-size check (min {{ team_min }}, max {{ team_max }})</h3>
+    <ul>{% for s in squads %}<li>{{ s.branch }}: {{ s.squad }} players</li>{% endfor %}</ul>
+    {% if needs_reauction and unsold_count and state.room.phase == 'main' %}
+      <p>Some team is below {{ team_min }} and {{ unsold_count }} unsold player(s) remain.
+         Re-auction needs your approval:</p>
+      {{ admin_btn('approve-reauction', 'Approve Re-auction of Unsold Players', primary=true) }}
+    {% elif state.room.phase == 'main' and not needs_reauction %}
+      <p class="muted">All teams have {{ team_min }}–{{ team_max }} players. No re-auction required.
+         Results are final.</p>
+    {% else %}
+      <p class="muted">Results are final. <a href="{{ url_for('results', room_id=state.room.id) }}">See results</a></p>
+    {% endif %}
+  {% endif %}
+  <details><summary>Edit rules text for this room</summary>
+    <form method="post" action="{{ url_for('admin_update_rules', room_id=state.room.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="rules_text">Rules (shown first when the auction starts)</label>
+      <textarea id="rules_text" name="rules_text" rows="6">{{ state.room.rules_text }}</textarea>
+      <p><button class="btn btn-sage btn-small" type="submit">Save Rules</button></p>
+    </form></details>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Branches</h2>
+  <div class="table-wrap"><table>
+  <tr><th>Branch</th><th>Purse left</th><th>Squad</th></tr>
+  <tbody id="branches-body">
+  {% for b in state.branches %}
+  <tr><td>{{ b.branch_name }}</td><td>{{ b.purse_remaining }}</td><td>{{ b.squad }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  <p><a href="{{ url_for('results', room_id=state.room.id) }}">Results</a> ·
+     <a href="{{ url_for('lobby', room_id=state.room.id) }}">Lobby</a></p>
+</section>
+</div>
+
+<div class="lists">
+  <section class="card"><h2>Upcoming</h2><ol id="upcoming-list">
+    {% for p in state.upcoming %}<li><strong>{{ p.name }}</strong> ({{ p.usn }}, {{ p.role }}) — base {{ p.base_price }} pts</li>
+    {% else %}<li class="muted">None yet</li>{% endfor %}</ol></section>
+  <section class="card"><h2>Sold</h2><ul id="sold-list">
+    {% for p in state.sold %}<li><strong>{{ p.name }}</strong> ({{ p.usn }}, {{ p.role }}) — {{ p.sold_branch }} · {{ p.sold_amount }} pts</li>
+    {% else %}<li class="muted">None yet</li>{% endfor %}</ul></section>
+  <section class="card"><h2>Unsold</h2><ul id="unsold-list">
+    {% for p in state.unsold %}<li><strong>{{ p.name }}</strong> ({{ p.usn }}, {{ p.role }}) — base {{ p.base_price }} pts</li>
+    {% else %}<li class="muted">None yet</li>{% endfor %}</ul></section>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/auction.js') }}"></script>{% endblock %}

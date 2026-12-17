@@ -1,0 +1,46 @@
+<!doctype html>
+{# SEPARATE player Register webpage — its own standalone page/template.
+   Backend-linked to the admin area: registrations appear in
+   Admin -> Registered Players. #}
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player Registration · NCET College Auction</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; Technology
+    <small>Player Registration · NAAC A+ · Est. 2001</small></a>
+</div></header>
+<main style="max-width:560px">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ category }}">{{ message }}</div>
+  {% endfor %}
+  <h1>Register for the Auction</h1>
+  <p class="muted">Registration fee:
+    <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
+    Your registration is saved here and shown to the admin; the admin marks the fee as paid.</p>
+  <div class="card">
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="name">Full name</label>
+    <input id="name" name="name" required value="{{ form.get('name','') }}">
+    <label for="usn">USN</label>
+    <input id="usn" name="usn" required value="{{ form.get('usn','') }}" placeholder="e.g. 1NC24CS146">
+    <label for="gmail">Gmail</label>
+    <input id="gmail" name="gmail" type="email" required value="{{ form.get('gmail','') }}"
+           placeholder="you@gmail.com">
+    <label for="role">Role</label>
+    <select id="role" name="role">
+      {% for r in roles %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    <label for="photo">Photo (PNG/JPG/WEBP/GIF, max 2 MB)</label>
+    <input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+    <p><button class="btn btn-primary" type="submit">Register</button></p>
+  </form></div>
+  <p><a href="{{ url_for('home') }}">← Back to the auction home page</a></p>
+</main>
+<footer class="site">Nagarjuna College of Engineering &amp; Technology, Devanahalli, Bengaluru ·
+  info@ncet.co.in</footer>
+</body></html>

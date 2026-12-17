@@ -1,0 +1,855 @@
+"""
+NCET College Auction Website
+============================
+Frontend : HTML / CSS / JavaScript (vanilla, no build step)
+Backend  : Python + Flask
+Database : SQLite (single file, created automatically)
+
+Run:  python app.py   then open http://127.0.0.1:5000
+See README.md for demo logins and how to change fee / rules / purse.
+"""
+import os
+import re
+import secrets
+import sqlite3
+import sys
+from functools import wraps
+
+from flask import (
+    Flask, abort, flash, g, jsonify, redirect, render_template, request,
+    send_from_directory, session, url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+INSTANCE_DIR = os.environ.get("INSTANCE_DIR", os.path.join(BASE_DIR, "instance"))
+UPLOAD_DIR = os.path.join(INSTANCE_DIR, "uploads")
+DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(INSTANCE_DIR, "college_auction.db"))
+
+DEPARTMENTS = [
+    ("cse", "CSE", "Computer Science and Engineering"),
+    ("cse-aiml", "CSE (AI/ML)", "CSE (Artificial Intelligence and Machine Learning)"),
+    ("ece", "ECE", "Electronics and Communication Engineering"),
+    ("ise", "ISE", "Information Science and Engineering"),
+    ("cse-ds", "CSE (Data Science)", "CSE (Data Science)"),
+    ("civil", "Civil", "Civil Engineering"),
+    ("cse-iot", "CSE (IoT & Cyber Security)",
+     "CSE (IoT and Cyber Security including Blockchain Technology)"),
+    ("bca", "BCA", "Bachelor of Computer Applications"),
+    ("mba", "MBA", "Master of Business Administration"),
+    ("mca", "MCA", "Master of Computer Applications"),
+    ("mtech-structural", "M.Tech Structural", "M.Tech - Structural Engineering"),
+]
+
+TEAM_MIN, TEAM_MAX = 11, 15
+ALLOWED_PHOTO_EXT = {"png", "jpg", "jpeg", "webp", "gif"}
+DEFAULT_RULES = "Rules to be added by admin."
+ROLES = ["Batsman", "Bowler", "All-rounder", "Wicket Keeper", "Other"]
+
+app = Flask(__name__)
+# SECRET_KEY must be set in production. Dev fallback is for local testing only.
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-in-production")
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB upload cap
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+
+# ---------------------------------------------------------------- database
+def get_db():
+    if "db" not in g:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        g.db = sqlite3.connect(DB_PATH, timeout=10)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+        g.db.execute("PRAGMA journal_mode = WAL")
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exc):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin','branch')),
+    branch_name TEXT NOT NULL DEFAULT '',
+    display_name TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS players (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    usn TEXT UNIQUE NOT NULL,
+    gmail TEXT NOT NULL,
+    photo TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'Other',
+    base_price INTEGER NOT NULL DEFAULT 100,
+    fee_paid INTEGER NOT NULL DEFAULT 0,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS rooms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    purse INTEGER NOT NULL DEFAULT 10000,
+    status TEXT NOT NULL DEFAULT 'lobby'
+        CHECK (status IN ('lobby','rules','live','stopped','finished')),
+    phase TEXT NOT NULL DEFAULT 'main' CHECK (phase IN ('main','reauction')),
+    rules_text TEXT NOT NULL DEFAULT 'Rules to be added by admin.',
+    current_player_id INTEGER REFERENCES players(id),
+    current_bid INTEGER NOT NULL DEFAULT 0,
+    leading_branch_id INTEGER REFERENCES users(id),
+    reauction_approved INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS room_branches (
+    room_id INTEGER NOT NULL REFERENCES rooms(id),
+    branch_id INTEGER NOT NULL REFERENCES users(id),
+    purse_remaining INTEGER NOT NULL,
+    rules_ack INTEGER NOT NULL DEFAULT 0,
+    joined_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (room_id, branch_id)
+);
+CREATE TABLE IF NOT EXISTS room_players (
+    room_id INTEGER NOT NULL REFERENCES rooms(id),
+    player_id INTEGER NOT NULL REFERENCES players(id),
+    order_no INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'upcoming'
+        CHECK (status IN ('upcoming','current','sold','unsold')),
+    sold_to_branch_id INTEGER REFERENCES users(id),
+    sold_amount INTEGER,
+    PRIMARY KEY (room_id, player_id)
+);
+CREATE TABLE IF NOT EXISTS bids (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rooms(id),
+    player_id INTEGER NOT NULL REFERENCES players(id),
+    branch_id INTEGER NOT NULL REFERENCES users(id),
+    amount INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+"""
+
+
+def init_db(seed_demo=False):
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    db = sqlite3.connect(DB_PATH)
+    db.executescript(SCHEMA)
+    db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('fee_amount','')")
+    # Seed admin + one login per branch/department (demo defaults, see README).
+    admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
+    branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
+    if not db.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
+        db.execute(
+            "INSERT INTO users(username,password_hash,role,display_name) VALUES(?,?,?,?)",
+            ("admin", generate_password_hash(admin_pw), "admin", "Admin"))
+    for username, short, full in DEPARTMENTS:
+        if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+            db.execute(
+                "INSERT INTO users(username,password_hash,role,branch_name,display_name)"
+                " VALUES(?,?,?,?,?)",
+                (username, generate_password_hash(branch_pw), "branch", short, full))
+    if seed_demo:
+        seed_demo_players(db)
+    db.commit()
+    db.close()
+
+
+def seed_demo_players(db):
+    """Clearly-labelled sample players so bidding can be tested immediately."""
+    samples = [
+        ("Demo Player 01", "DEMO001", "Batsman", 500), ("Demo Player 02", "DEMO002", "Bowler", 400),
+        ("Demo Player 03", "DEMO003", "All-rounder", 600), ("Demo Player 04", "DEMO004", "Wicket Keeper", 450),
+        ("Demo Player 05", "DEMO005", "Batsman", 300), ("Demo Player 06", "DEMO006", "Bowler", 300),
+        ("Demo Player 07", "DEMO007", "All-rounder", 350), ("Demo Player 08", "DEMO008", "Batsman", 250),
+        ("Demo Player 09", "DEMO009", "Bowler", 250), ("Demo Player 10", "DEMO010", "All-rounder", 200),
+        ("Demo Player 11", "DEMO011", "Batsman", 200), ("Demo Player 12", "DEMO012", "Bowler", 200),
+        ("Demo Player 13", "DEMO013", "Wicket Keeper", 200), ("Demo Player 14", "DEMO014", "All-rounder", 150),
+        ("Demo Player 15", "DEMO015", "Batsman", 150), ("Demo Player 16", "DEMO016", "Bowler", 150),
+        ("Demo Player 17", "DEMO017", "All-rounder", 100), ("Demo Player 18", "DEMO018", "Batsman", 100),
+        ("Demo Player 19", "DEMO019", "Bowler", 100), ("Demo Player 20", "DEMO020", "All-rounder", 100),
+        ("Demo Player 21", "DEMO021", "Batsman", 100), ("Demo Player 22", "DEMO022", "Bowler", 100),
+        ("Demo Player 23", "DEMO023", "Wicket Keeper", 100), ("Demo Player 24", "DEMO024", "All-rounder", 100),
+    ]
+    for name, usn, role, base in samples:
+        db.execute(
+            "INSERT OR IGNORE INTO players(name,usn,gmail,role,base_price,fee_paid,is_demo)"
+            " VALUES(?,?,?,?,?,1,1)",
+            (name, usn, f"{usn.lower()}@example.com", role, base))
+
+
+# ---------------------------------------------------------------- helpers
+def current_user():
+    uid = session.get("user_id")
+    if not uid:
+        return None
+    return get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+
+
+@app.context_processor
+def inject_globals():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(16)
+    fee = ""
+    try:
+        row = get_db().execute("SELECT value FROM settings WHERE key='fee_amount'").fetchone()
+        fee = row["value"] if row else ""
+    except sqlite3.Error:
+        pass
+    return {"user": current_user(), "csrf_token": session["csrf_token"],
+            "fee_amount": fee, "departments": DEPARTMENTS}
+
+
+@app.before_request
+def csrf_check():
+    if request.method == "POST":
+        sent = request.form.get("csrf_token", "")
+        if not sent or not secrets.compare_digest(sent, session.get("csrf_token", "")):
+            abort(400, "Invalid or missing CSRF token. Go back and try again.")
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not current_user():
+            flash("Please log in first.", "error")
+            return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = current_user()
+        if not user:
+            flash("Please log in first.", "error")
+            return redirect(url_for("login", next=request.path))
+        if user["role"] != "admin":
+            abort(403, "Only the admin can do this.")
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def branch_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = current_user()
+        if not user:
+            flash("Please log in first.", "error")
+            return redirect(url_for("login", next=request.path))
+        if user["role"] != "branch":
+            abort(403, "Only a branch team can do this. The admin watches only and cannot bid.")
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def get_room_or_404(room_id):
+    room = get_db().execute("SELECT * FROM rooms WHERE id=?", (room_id,)).fetchone()
+    if room is None:
+        abort(404, "Auction room not found.")
+    return room
+
+
+def squad_count(db, room_id, branch_id):
+    return db.execute(
+        "SELECT COUNT(*) c FROM room_players WHERE room_id=? AND status='sold'"
+        " AND sold_to_branch_id=?", (room_id, branch_id)).fetchone()["c"]
+
+
+def room_state(room_id):
+    db = get_db()
+    room = get_room_or_404(room_id)
+    current = None
+    if room["current_player_id"]:
+        current = db.execute("SELECT * FROM players WHERE id=?",
+                             (room["current_player_id"],)).fetchone()
+    leading = None
+    if room["leading_branch_id"]:
+        leading = db.execute("SELECT branch_name FROM users WHERE id=?",
+                             (room["leading_branch_id"],)).fetchone()
+    def rows(status, order="rp.order_no"):
+        return db.execute(
+            f"SELECT p.*, rp.status AS rp_status, rp.sold_amount, u.branch_name AS sold_branch"
+            f" FROM room_players rp JOIN players p ON p.id=rp.player_id"
+            f" LEFT JOIN users u ON u.id=rp.sold_to_branch_id"
+            f" WHERE rp.room_id=? AND rp.status=? ORDER BY {order}",
+            (room_id, status)).fetchall()
+    branches = db.execute(
+        "SELECT u.id, u.branch_name, rb.purse_remaining, rb.rules_ack FROM room_branches rb"
+        " JOIN users u ON u.id=rb.branch_id WHERE rb.room_id=? ORDER BY u.branch_name",
+        (room_id,)).fetchall()
+    branch_rows = []
+    for b in branches:
+        branch_rows.append({**dict(b), "squad": squad_count(db, room_id, b["id"])})
+    return {
+        "room": room, "current": current,
+        "leading_branch": leading["branch_name"] if leading else None,
+        "upcoming": rows("upcoming"), "sold": rows("sold"), "unsold": rows("unsold"),
+        "branches": branch_rows,
+    }
+
+
+def team_size_status(db, room_id):
+    """(needs_reauction, unsold_count, branch squads) after the main auction."""
+    branches = db.execute(
+        "SELECT u.id, u.branch_name FROM room_branches rb JOIN users u ON u.id=rb.branch_id"
+        " WHERE rb.room_id=?", (room_id,)).fetchall()
+    squads = [{"branch": b["branch_name"], "squad": squad_count(db, room_id, b["id"])}
+              for b in branches]
+    unsold = db.execute(
+        "SELECT COUNT(*) c FROM room_players WHERE room_id=? AND status='unsold'",
+        (room_id,)).fetchone()["c"]
+    needs = any(s["squad"] < TEAM_MIN for s in squads)
+    return needs, unsold, squads
+
+
+def advance_to_next_player(db, room_id):
+    """Move next upcoming player to current, or finish the auction."""
+    nxt = db.execute(
+        "SELECT player_id FROM room_players WHERE room_id=? AND status='upcoming'"
+        " ORDER BY order_no LIMIT 1", (room_id,)).fetchone()
+    if nxt:
+        db.execute("UPDATE room_players SET status='current' WHERE room_id=? AND player_id=?",
+                   (room_id, nxt["player_id"]))
+        db.execute("UPDATE rooms SET current_player_id=?, current_bid=0,"
+                   " leading_branch_id=NULL WHERE id=?", (nxt["player_id"], room_id))
+    else:
+        db.execute("UPDATE rooms SET status='finished', current_player_id=NULL,"
+                   " current_bid=0, leading_branch_id=NULL WHERE id=?", (room_id,))
+
+
+# ---------------------------------------------------------------- public pages
+@app.route("/")
+def home():
+    rooms = get_db().execute(
+        "SELECT * FROM rooms ORDER BY created_at DESC, id DESC LIMIT 6").fetchall()
+    return render_template("home.html", rooms=rooms)
+
+
+@app.route("/auctions")
+def auctions():
+    rooms = get_db().execute(
+        "SELECT r.*, (SELECT COUNT(*) FROM room_branches rb WHERE rb.room_id=r.id) AS joined"
+        " FROM rooms r ORDER BY r.created_at DESC, r.id DESC").fetchall()
+    return render_template("auctions.html", rooms=rooms)
+
+
+@app.route("/players")
+def players_pool():
+    players = get_db().execute(
+        "SELECT * FROM players ORDER BY created_at, id").fetchall()
+    return render_template("players.html", players=players)
+
+
+@app.route("/reports")
+def reports():
+    rooms = get_db().execute(
+        "SELECT r.*, (SELECT COUNT(*) FROM room_players rp WHERE rp.room_id=r.id"
+        " AND rp.status='sold') AS sold_count FROM rooms r"
+        " ORDER BY r.created_at DESC, r.id DESC").fetchall()
+    return render_template("reports.html", rooms=rooms)
+
+
+@app.route("/rooms/<int:room_id>/results")
+def results(room_id):
+    state = room_state(room_id)
+    needs, unsold_count, squads = team_size_status(get_db(), room_id)
+    return render_template("results.html", state=state, needs_reauction=needs,
+                           unsold_count=unsold_count, squads=squads,
+                           team_min=TEAM_MIN, team_max=TEAM_MAX)
+
+
+@app.route("/uploads/<filename>")
+def uploaded_photo(filename):
+    if filename != secure_filename(filename):
+        abort(404)
+    return send_from_directory(UPLOAD_DIR, filename)
+
+
+# ------------------------------------------------- separate Register webpage
+@app.route("/register-player", methods=["GET", "POST"])
+def register_player():
+    """Standalone player registration page (separate webpage).
+
+    Backend-linked to the admin area: every registration saved here appears
+    in Admin -> Registered Players. No payment gateway: the fee amount is
+    an admin-editable setting and admin marks fee-paid manually.
+    """
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        usn = request.form.get("usn", "").strip().upper()
+        gmail = request.form.get("gmail", "").strip().lower()
+        role = request.form.get("role", "Other").strip()
+        errors = []
+        if len(name) < 2:
+            errors.append("Enter your full name.")
+        if not re.fullmatch(r"[A-Za-z0-9]{5,20}", usn):
+            errors.append("Enter a valid USN (letters and numbers, 5-20 characters).")
+        if not re.fullmatch(r"[^@\s]+@gmail\.com", gmail):
+            errors.append("Enter a valid Gmail address (ending in @gmail.com).")
+        if role not in ROLES:
+            role = "Other"
+        photo_name = ""
+        photo = request.files.get("photo")
+        if photo and photo.filename:
+            ext = photo.filename.rsplit(".", 1)[-1].lower() if "." in photo.filename else ""
+            if ext not in ALLOWED_PHOTO_EXT:
+                errors.append("Photo must be a PNG, JPG, JPEG, WEBP or GIF image.")
+            else:
+                photo_name = f"{secrets.token_hex(12)}.{ext}"
+        db = get_db()
+        if not errors and db.execute("SELECT 1 FROM players WHERE usn=?", (usn,)).fetchone():
+            errors.append("This USN is already registered.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template("register_player.html", roles=ROLES,
+                                   form={"name": name, "usn": usn, "gmail": gmail, "role": role})
+        if photo_name:
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            photo.save(os.path.join(UPLOAD_DIR, photo_name))
+        db.execute(
+            "INSERT INTO players(name,usn,gmail,photo,role) VALUES(?,?,?,?,?)",
+            (name, usn, gmail, photo_name, role))
+        db.commit()
+        flash("Registration saved. The admin can now see you in Registered Players. "
+              "Please pay the registration fee as instructed by the admin.", "success")
+        return redirect(url_for("register_player"))
+    return render_template("register_player.html", roles=ROLES, form={})
+
+
+# ---------------------------------------------------------------- auth
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip().lower()
+        password = request.form.get("password", "")
+        user = get_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session.clear()
+            session["user_id"] = user["id"]
+            session["csrf_token"] = secrets.token_hex(16)
+            flash(f"Welcome, {user['display_name'] or user['username']}.", "success")
+            nxt = request.form.get("next") or ""
+            if nxt.startswith("/") and not nxt.startswith("//"):
+                return redirect(nxt)
+            return redirect(url_for("admin_dashboard" if user["role"] == "admin" else "auctions"))
+        flash("Wrong username or password.", "error")
+    return render_template("login.html", next=request.args.get("next", ""))
+
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    session.clear()
+    flash("Logged out.", "success")
+    return redirect(url_for("home"))
+
+
+# ---------------------------------------------------------------- lobby / rules
+@app.route("/rooms/<int:room_id>/lobby")
+@login_required
+def lobby(room_id):
+    state = room_state(room_id)
+    user = current_user()
+    joined = any(b["id"] == user["id"] for b in state["branches"])
+    return render_template("lobby.html", state=state, joined=joined)
+
+
+@app.route("/rooms/<int:room_id>/join", methods=["POST"])
+@branch_required
+def join_room(room_id):
+    db = get_db()
+    room = get_room_or_404(room_id)
+    user = current_user()
+    db.execute(
+        "INSERT OR IGNORE INTO room_branches(room_id,branch_id,purse_remaining)"
+        " VALUES(?,?,?)", (room_id, user["id"], room["purse"]))
+    db.commit()
+    flash(f"{user['branch_name']} joined {room['name']}.", "success")
+    if room["status"] in ("rules", "live", "stopped"):
+        return redirect(url_for("rules", room_id=room_id))
+    return redirect(url_for("lobby", room_id=room_id))
+
+
+@app.route("/rooms/<int:room_id>/rules", methods=["GET", "POST"])
+@branch_required
+def rules(room_id):
+    """Rules are shown FIRST when the auction starts, before bidding."""
+    db = get_db()
+    room = get_room_or_404(room_id)
+    user = current_user()
+    member = db.execute(
+        "SELECT * FROM room_branches WHERE room_id=? AND branch_id=?",
+        (room_id, user["id"])).fetchone()
+    if member is None:
+        flash("Join the room first.", "error")
+        return redirect(url_for("lobby", room_id=room_id))
+    if request.method == "POST":
+        db.execute("UPDATE room_branches SET rules_ack=1 WHERE room_id=? AND branch_id=?",
+                   (room_id, user["id"]))
+        db.commit()
+        return redirect(url_for("live_auction", room_id=room_id))
+    return render_template("rules.html", room=room, already_ack=bool(member["rules_ack"]))
+
+
+# ---------------------------------------------------------------- live auction
+@app.route("/rooms/<int:room_id>/live")
+@login_required
+def live_auction(room_id):
+    user = current_user()
+    state = room_state(room_id)
+    room = state["room"]
+    my = None
+    if user["role"] == "branch":
+        my = next((b for b in state["branches"] if b["id"] == user["id"]), None)
+        if my is None:
+            flash("Join the room first.", "error")
+            return redirect(url_for("lobby", room_id=room_id))
+        if room["status"] in ("rules", "live", "stopped") and not my["rules_ack"]:
+            return redirect(url_for("rules", room_id=room_id))
+    needs, unsold_count, squads = team_size_status(get_db(), room_id)
+    return render_template("live.html", state=state, my=my, needs_reauction=needs,
+                           unsold_count=unsold_count, squads=squads,
+                           team_min=TEAM_MIN, team_max=TEAM_MAX)
+
+
+@app.route("/api/rooms/<int:room_id>/state")
+@login_required
+def api_state(room_id):
+    state = room_state(room_id)
+    room, cur = state["room"], state["current"]
+    def slim(rows, sold=False):
+        out = []
+        for r in rows:
+            item = {"name": r["name"], "usn": r["usn"], "role": r["role"],
+                    "base_price": r["base_price"]}
+            if sold:
+                item.update({"branch": r["sold_branch"], "amount": r["sold_amount"]})
+            out.append(item)
+        return out
+    return jsonify({
+        "status": room["status"], "phase": room["phase"],
+        "current": ({"name": cur["name"], "usn": cur["usn"], "role": cur["role"],
+                     "base_price": cur["base_price"],
+                     "photo": url_for("uploaded_photo", filename=cur["photo"]) if cur["photo"] else ""}
+                    if cur else None),
+        "current_bid": room["current_bid"], "leading_branch": state["leading_branch"],
+        "upcoming": slim(state["upcoming"]), "sold": slim(state["sold"], sold=True),
+        "unsold": slim(state["unsold"]),
+        "branches": [{"branch": b["branch_name"], "purse_remaining": b["purse_remaining"],
+                      "squad": b["squad"]} for b in state["branches"]],
+    })
+
+
+@app.route("/rooms/<int:room_id>/bid", methods=["POST"])
+@branch_required
+def place_bid(room_id):
+    user = current_user()
+    try:
+        amount = int(request.form.get("amount", ""))
+    except ValueError:
+        flash("Enter a bid amount in points.", "error")
+        return redirect(url_for("live_auction", room_id=room_id))
+    db = get_db()
+    # BEGIN IMMEDIATE takes the write lock first, so two simultaneous bids
+    # cannot both be accepted at the same price.
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        room = db.execute("SELECT * FROM rooms WHERE id=?", (room_id,)).fetchone()
+        if room is None:
+            db.rollback(); abort(404, "Auction room not found.")
+        member = db.execute(
+            "SELECT * FROM room_branches WHERE room_id=? AND branch_id=?",
+            (room_id, user["id"])).fetchone()
+        player = None
+        if room["current_player_id"]:
+            player = db.execute("SELECT * FROM players WHERE id=?",
+                                (room["current_player_id"],)).fetchone()
+        error = None
+        if room["status"] != "live" or player is None:
+            error = "Bidding is not open right now."
+        elif member is None:
+            error = "Your branch has not joined this room."
+        elif not member["rules_ack"]:
+            error = "Read and accept the rules first."
+        elif room["leading_branch_id"] == user["id"]:
+            error = "Your branch is already leading this bid."
+        elif squad_count(db, room_id, user["id"]) >= TEAM_MAX:
+            error = f"Squad is full (max {TEAM_MAX} players)."
+        elif room["current_bid"] == 0 and amount < player["base_price"]:
+            error = f"First bid must be at least the base price ({player['base_price']} points)."
+        elif room["current_bid"] > 0 and amount <= room["current_bid"]:
+            error = f"Bid must be more than the current bid ({room['current_bid']} points)."
+        elif amount > member["purse_remaining"]:
+            error = f"Bid is more than your remaining purse ({member['purse_remaining']} points)."
+        if error:
+            db.rollback()
+            flash(error, "error")
+            return redirect(url_for("live_auction", room_id=room_id))
+        db.execute("INSERT INTO bids(room_id,player_id,branch_id,amount) VALUES(?,?,?,?)",
+                   (room_id, player["id"], user["id"], amount))
+        db.execute("UPDATE rooms SET current_bid=?, leading_branch_id=? WHERE id=?",
+                   (amount, user["id"], room_id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    flash(f"Bid placed: {amount} points for {player['name']}.", "success")
+    return redirect(url_for("live_auction", room_id=room_id))
+
+
+@app.route("/my-squad")
+@branch_required
+def my_squad():
+    user = current_user()
+    db = get_db()
+    squads = []
+    for room in db.execute(
+            "SELECT r.*, rb.purse_remaining FROM rooms r JOIN room_branches rb"
+            " ON rb.room_id=r.id WHERE rb.branch_id=? ORDER BY r.id DESC",
+            (user["id"],)).fetchall():
+        players = db.execute(
+            "SELECT p.*, rp.sold_amount FROM room_players rp JOIN players p"
+            " ON p.id=rp.player_id WHERE rp.room_id=? AND rp.status='sold'"
+            " AND rp.sold_to_branch_id=? ORDER BY rp.order_no",
+            (room["id"], user["id"])).fetchall()
+        my_bids = db.execute(
+            "SELECT b.amount, b.created_at, p.name FROM bids b JOIN players p"
+            " ON p.id=b.player_id WHERE b.room_id=? AND b.branch_id=?"
+            " ORDER BY b.id DESC LIMIT 20", (room["id"], user["id"])).fetchall()
+        squads.append({"room": room, "players": players, "bids": my_bids})
+    return render_template("my_squad.html", squads=squads, team_min=TEAM_MIN, team_max=TEAM_MAX)
+
+
+# ---------------------------------------------------------------- admin area
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+    db = get_db()
+    rooms = db.execute("SELECT * FROM rooms ORDER BY id DESC").fetchall()
+    counts = {
+        "players": db.execute("SELECT COUNT(*) c FROM players").fetchone()["c"],
+        "rooms": len(rooms),
+        "branches": db.execute("SELECT COUNT(*) c FROM users WHERE role='branch'").fetchone()["c"],
+    }
+    return render_template("admin_dashboard.html", rooms=rooms, counts=counts,
+                           default_rules=DEFAULT_RULES)
+
+
+@app.route("/admin/registered-players")
+@admin_required
+def admin_registered_players():
+    players = get_db().execute("SELECT * FROM players ORDER BY created_at, id").fetchall()
+    return render_template("admin_players.html", players=players, total=len(players))
+
+
+@app.route("/admin/players/<int:player_id>/fee", methods=["POST"])
+@admin_required
+def admin_toggle_fee(player_id):
+    db = get_db()
+    db.execute("UPDATE players SET fee_paid = 1 - fee_paid WHERE id=?", (player_id,))
+    db.commit()
+    flash("Fee-paid status updated.", "success")
+    return redirect(url_for("admin_registered_players"))
+
+
+@app.route("/admin/players/<int:player_id>/base-price", methods=["POST"])
+@admin_required
+def admin_base_price(player_id):
+    try:
+        price = int(request.form.get("base_price", ""))
+        if price < 0:
+            raise ValueError
+    except ValueError:
+        flash("Base price must be a number (0 or more).", "error")
+        return redirect(url_for("players_pool"))
+    db = get_db()
+    db.execute("UPDATE players SET base_price=? WHERE id=?", (price, player_id))
+    db.commit()
+    flash("Base price updated.", "success")
+    return redirect(url_for("players_pool"))
+
+
+@app.route("/admin/settings/fee", methods=["POST"])
+@admin_required
+def admin_fee_setting():
+    value = request.form.get("fee_amount", "").strip()
+    db = get_db()
+    db.execute("INSERT INTO settings(key,value) VALUES('fee_amount',?)"
+               " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,))
+    db.commit()
+    flash("Registration fee setting saved." if value else
+          "Fee cleared — the register page will show 'amount to be confirmed'.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/seed-demo", methods=["POST"])
+@admin_required
+def admin_seed_demo():
+    db = get_db()
+    seed_demo_players(db)
+    db.commit()
+    flash("Demo players added (labelled DEMO). Delete them from the database before a real auction.",
+          "success")
+    return redirect(url_for("admin_registered_players"))
+
+
+@app.route("/admin/rooms", methods=["POST"])
+@admin_required
+def admin_create_room():
+    """ONLY the admin can create a room. There is no create button elsewhere."""
+    name = request.form.get("name", "").strip()
+    rules_text = request.form.get("rules_text", "").strip() or DEFAULT_RULES
+    try:
+        purse = int(request.form.get("purse", "10000"))
+        if purse <= 0:
+            raise ValueError
+    except ValueError:
+        flash("Purse must be a positive number of points.", "error")
+        return redirect(url_for("admin_dashboard"))
+    if len(name) < 2:
+        flash("Give the room a name.", "error")
+        return redirect(url_for("admin_dashboard"))
+    db = get_db()
+    cur = db.execute("INSERT INTO rooms(name,purse,rules_text) VALUES(?,?,?)",
+                     (name, purse, rules_text))
+    room_id = cur.lastrowid
+    players = db.execute("SELECT id FROM players ORDER BY created_at, id").fetchall()
+    for i, p in enumerate(players, start=1):
+        db.execute("INSERT INTO room_players(room_id,player_id,order_no) VALUES(?,?,?)",
+                   (room_id, p["id"], i))
+    db.commit()
+    flash(f"Room '{name}' created with {len(players)} players. "
+          "Branches can now see and join it on the Auctions page.", "success")
+    return redirect(url_for("lobby", room_id=room_id))
+
+
+@app.route("/admin/rooms/<int:room_id>/rules", methods=["POST"])
+@admin_required
+def admin_update_rules(room_id):
+    get_room_or_404(room_id)
+    text = request.form.get("rules_text", "").strip() or DEFAULT_RULES
+    db = get_db()
+    db.execute("UPDATE rooms SET rules_text=? WHERE id=?", (text, room_id))
+    db.commit()
+    flash("Rules updated for this room.", "success")
+    return redirect(url_for("live_auction", room_id=room_id))
+
+
+@app.route("/admin/rooms/<int:room_id>/<action>", methods=["POST"])
+@admin_required
+def admin_room_action(room_id, action):
+    """Admin operation controls. Admin watches only: no team, no bid button,
+    and bids already placed cannot be edited by anyone, including admin."""
+    db = get_db()
+    room = get_room_or_404(room_id)
+    if action == "start":
+        if room["status"] != "lobby":
+            flash("Auction can only be started from the lobby.", "error")
+        else:
+            # Rules first: status 'rules' — branches must read + accept before bidding.
+            db.execute("UPDATE rooms SET status='rules' WHERE id=?", (room_id,))
+            advance_to_next_player(db, room_id)
+            # advance finishes the room if there are no players; restore rules if a player is set
+            row = db.execute("SELECT current_player_id FROM rooms WHERE id=?",
+                             (room_id,)).fetchone()
+            if row["current_player_id"]:
+                db.execute("UPDATE rooms SET status='rules' WHERE id=?", (room_id,))
+            flash("Auction started. Rules are shown first — open bidding when ready.", "success")
+    elif action == "open-bidding":
+        if room["status"] == "rules":
+            db.execute("UPDATE rooms SET status='live' WHERE id=?", (room_id,))
+            flash("Bidding is open.", "success")
+        else:
+            flash("Bidding can only open after the rules step.", "error")
+    elif action == "stop":
+        if room["status"] in ("rules", "live"):
+            db.execute("UPDATE rooms SET status='stopped' WHERE id=?", (room_id,))
+            flash("Auction stopped by admin.", "success")
+        else:
+            flash("Auction is not running.", "error")
+    elif action == "resume":
+        if room["status"] == "stopped":
+            db.execute("UPDATE rooms SET status='live' WHERE id=?", (room_id,))
+            flash("Auction resumed.", "success")
+        else:
+            flash("Auction is not stopped.", "error")
+    elif action in ("sold", "unsold"):
+        if room["status"] != "live" or not room["current_player_id"]:
+            flash("No live player to close right now.", "error")
+        elif action == "sold" and not room["leading_branch_id"]:
+            flash("No bid yet — mark the player Unsold instead.", "error")
+        else:
+            pid = room["current_player_id"]
+            if action == "sold":
+                db.execute(
+                    "UPDATE room_players SET status='sold', sold_to_branch_id=?,"
+                    " sold_amount=? WHERE room_id=? AND player_id=?",
+                    (room["leading_branch_id"], room["current_bid"], room_id, pid))
+                db.execute(
+                    "UPDATE room_branches SET purse_remaining = purse_remaining - ?"
+                    " WHERE room_id=? AND branch_id=?",
+                    (room["current_bid"], room_id, room["leading_branch_id"]))
+                flash("Player SOLD.", "success")
+            else:
+                db.execute("UPDATE room_players SET status='unsold'"
+                           " WHERE room_id=? AND player_id=?", (room_id, pid))
+                flash("Player UNSOLD.", "success")
+            advance_to_next_player(db, room_id)
+    elif action == "approve-reauction":
+        # Only after the main auction, only if required, only admin approval.
+        needs, unsold_count, _squads = team_size_status(db, room_id)
+        if room["status"] != "finished" or room["phase"] != "main":
+            flash("Re-auction can only be approved after the main auction finishes.", "error")
+        elif not needs:
+            flash("All teams already have 11-15 players. Re-auction is not required.", "error")
+        elif unsold_count == 0:
+            flash("No unsold players left for a re-auction.", "error")
+        else:
+            max_order = db.execute(
+                "SELECT COALESCE(MAX(order_no),0) m FROM room_players WHERE room_id=?",
+                (room_id,)).fetchone()["m"]
+            unsold = db.execute(
+                "SELECT player_id FROM room_players WHERE room_id=? AND status='unsold'"
+                " ORDER BY order_no", (room_id,)).fetchall()
+            for i, row in enumerate(unsold, start=1):
+                db.execute(
+                    "UPDATE room_players SET status='upcoming', order_no=?"
+                    " WHERE room_id=? AND player_id=?",
+                    (max_order + i, room_id, row["player_id"]))
+            db.execute("UPDATE rooms SET status='live', phase='reauction',"
+                       " reauction_approved=1 WHERE id=?", (room_id,))
+            advance_to_next_player(db, room_id)
+            flash("Re-auction of unsold players approved and started.", "success")
+    else:
+        abort(404, "Unknown admin action.")
+    db.commit()
+    return redirect(url_for("live_auction", room_id=room_id))
+
+
+# ---------------------------------------------------------------- errors / main
+@app.errorhandler(400)
+@app.errorhandler(403)
+@app.errorhandler(404)
+@app.errorhandler(413)
+def handle_error(err):
+    messages = {400: "Bad request.", 403: "You do not have permission for this.",
+                404: "Page not found.", 413: "Photo is too large (max 2 MB)."}
+    return render_template("error.html", code=err.code,
+                           message=getattr(err, "description", None) or messages.get(err.code, "Error.")), err.code
+
+
+init_db(seed_demo=("--seed-demo" in sys.argv) or os.environ.get("SEED_DEMO") == "1")
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG") == "1")

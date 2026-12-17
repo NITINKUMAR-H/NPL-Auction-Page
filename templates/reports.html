@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; History · NCET College Auction{% endblock %}
+{% block content %}
+<h1>Reports &amp; History</h1>
+<p class="muted">Past and current rooms with their results. No leaderboard — results show
+   which team took which player, at what amount, with player details and branch.</p>
+{% if rooms %}
+<div class="table-wrap"><table>
+<tr><th>Room</th><th>Status</th><th>Created</th><th>Players sold</th><th></th></tr>
+{% for room in rooms %}
+<tr><td><strong>{{ room.name }}</strong></td><td>{{ room.status }}</td>
+<td>{{ room.created_at }}</td><td>{{ room.sold_count }}</td>
+<td><a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No rooms yet.</p>{% endif %}
+{% endblock %}

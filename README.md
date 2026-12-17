@@ -1,0 +1,147 @@
+# NCET College Auction Website
+
+A reusable auction website for Nagarjuna College of Engineering & Technology
+(NCET), Bengaluru — Devanahalli, est. 2001, NAAC A+.
+Motto: **Innovate. Ignite. Inspire.**
+
+- **Frontend:** HTML / CSS / JavaScript (vanilla, no build step)
+- **Backend:** Python + Flask
+- **Database:** SQLite (one file, created automatically)
+- **Colours:** Sage `#9AAD88` + Off-White `#F7F5EF` + Tomato Red `#E94E2C`
+  (red only for Bid / Join / Register buttons)
+
+## How to run (simple steps)
+
+```bash
+cd college-auction
+python -m venv venv
+# Windows:  venv\Scripts\activate
+# Mac/Linux:
+source venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Then open **http://127.0.0.1:5000**
+
+Optional — add clearly-labelled DEMO players so you can test bidding at once:
+
+```bash
+python app.py --seed-demo
+# or, after logging in as admin: Admin Dashboard -> "Add Demo Players"
+```
+
+## Demo logins — CHANGE THESE before real use
+
+These are demo defaults only. Passwords are stored hashed, never in plain text.
+
+| Username | Password | Who |
+|---|---|---|
+| `admin` | `admin123` | Admin (creates rooms, watches, can stop; cannot bid) |
+| `cse` | `branch123` | CSE |
+| `cse-aiml` | `branch123` | CSE (AI/ML) |
+| `ece` | `branch123` | ECE |
+| `ise` | `branch123` | ISE |
+| `cse-ds` | `branch123` | CSE (Data Science) |
+| `civil` | `branch123` | Civil |
+| `cse-iot` | `branch123` | CSE (IoT & Cyber Security) |
+| `bca` | `branch123` | BCA |
+| `mba` | `branch123` | MBA |
+| `mca` | `branch123` | MCA |
+| `mtech-structural` | `branch123` | M.Tech Structural |
+
+One separate login credential per branch/department for bidding.
+No shared login across branches, no individual student login for bidding.
+
+**Change passwords** before the first real run by setting environment
+variables (they are used when accounts are first seeded — delete
+`instance/college_auction.db` to re-seed with new values):
+
+```bash
+ADMIN_PASSWORD="your-strong-password" BRANCH_PASSWORD="another-strong-password" \
+SECRET_KEY="a-long-random-secret" python app.py
+```
+
+## How an auction works
+
+1. **Players register** on the separate Register webpage (`/register-player`):
+   name, USN, Gmail, photo, role. Registrations appear in
+   **Admin → Registered Players** (total count, photo, name, USN, role).
+   A registration fee exists — amount is **to be confirmed**; admin sets it in
+   Admin Dashboard → Registration Fee and marks each player fee-paid manually.
+   There is no payment gateway.
+2. **Only the admin creates a room** (Admin Dashboard → Create Auction Room):
+   room name, purse per branch (points), rules text. All registered players
+   are added to the pool in registration order, so register players first.
+   There is no create button anywhere else.
+3. **Branches join** the room from the Auctions page with their department login.
+4. **Admin starts the auction → rules are shown first.** Every branch must read
+   and accept the rules before entering. Admin then clicks **Open Bidding**.
+   Rules text is admin-editable per room; the default placeholder is
+   "Rules to be added by admin" — official rules are still to be supplied.
+5. **Live bidding:** current player, current bid, leading branch, purse and
+   squad count, with **Upcoming / Sold / Unsold** lists on the same screen,
+   updating every 2 seconds. Admin hammers **SOLD** or marks **UNSOLD** and the
+   next player comes up. Admin can **Stop** (and Resume) at any time.
+   The admin has no team and no bid button, and bids recorded by the system
+   cannot be edited by anyone, including the admin.
+6. **Team size 11–15:** bidding stops a branch at 15. After the main auction a
+   team-size check runs; unsold players are re-auctioned **only after** the main
+   auction, **only if** a team is below 11, and **only with admin approval**
+   (button on the live screen). Results are final only after that check.
+7. **Results (no leaderboard):** one row per sold player — player name, player
+   details (USN, role), team, branch, final amount. Unsold players are listed
+   as unsold. Past rooms are under **Reports & History**.
+
+> Note: admin start / hammer / next-player / re-auction-approval controls are
+> the practical default (this was an open question). If the admin should be a
+> pure spectator apart from stopping, those buttons can be moved/removed in
+> `templates/live.html` + `admin_room_action` in `app.py`.
+
+## Changing things
+
+- **Registration fee:** Admin Dashboard → Registration Fee (blank shows
+  "amount to be confirmed").
+- **Rules:** set at room creation, or edit later on the live screen
+  (Admin controls → Edit rules text).
+- **Purse:** set per room at creation (points; form default 10000, editable).
+- **Base price:** Players Pool page (admin edits per player).
+- **Front page design:** everything is in `templates/home.html` +
+  `static/css/style.css`, kept easy to restyle. The hero is a styled gradient
+  slot and the header has a logo slot — NCET photos/logo are **not** embedded
+  or hotlinked because reuse permission is not yet confirmed. Add the Campus
+  Life photo and logo there once permission is given.
+
+## Project structure
+
+```
+college-auction/
+  app.py                  # Flask backend + SQLite schema + all routes
+  requirements.txt
+  README.md
+  templates/              # HTML pages (home, live, admin, register_player, ...)
+  static/css/style.css    # Sage / Off-White / Tomato Red styles
+  static/js/auction.js    # live-screen polling (2 seconds)
+  instance/               # created at runtime: college_auction.db + uploads/
+  test_app.py             # smoke tests (python test_app.py)
+```
+
+## Deployment note (Render / gunicorn)
+
+```bash
+gunicorn app:app --bind 0.0.0.0:$PORT
+```
+
+Set `SECRET_KEY`, `ADMIN_PASSWORD` and `BRANCH_PASSWORD` as environment
+variables. **Warning:** SQLite and uploaded photos live on disk — on Render
+(or similar) use a **persistent disk** mounted for `instance/`, otherwise the
+database and photos are lost on every restart/redeploy. For a big multi-college
+deployment, move to PostgreSQL + object storage later.
+
+## Still open (not invented in code)
+
+- Registration fee amount
+- Official auction rules text
+- Final front-page design
+- NCET photo/logo reuse permission
+- Purse value for the real event (admin sets it per room)

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Lobby · {{ state.room.name }}{% endblock %}
+{% block content %}
+<h1>{{ state.room.name }} — Lobby</h1>
+<p>Status: <span class="badge {% if state.room.status == 'live' %}live{% endif %}">{{ state.room.status }}</span>
+   · Purse per branch: {{ state.room.purse }} points
+   · Players in pool: {{ state.upcoming|length + state.sold|length + state.unsold|length
+      + (1 if state.current else 0) }}</p>
+
+<h2>Branches joined</h2>
+{% if state.branches %}
+<div class="table-wrap"><table>
+<tr><th>Branch</th><th>Purse remaining</th><th>Squad</th><th>Rules accepted</th></tr>
+{% for b in state.branches %}
+<tr><td>{{ b.branch_name }}</td><td>{{ b.purse_remaining }}</td><td>{{ b.squad }}</td>
+<td>{{ 'Yes' if b.rules_ack else 'Not yet' }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">No branch has joined yet.</p>{% endif %}
+
+{% if user.role == 'branch' and not joined %}
+<form method="post" action="{{ url_for('join_room', room_id=state.room.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="btn btn-primary" type="submit">Join as {{ user.branch_name }}</button>
+</form>
+{% elif user.role == 'branch' and joined %}
+<p><a class="btn btn-primary" href="{{ url_for('live_auction', room_id=state.room.id) }}">Go to Live Auction</a></p>
+{% elif user.role == 'admin' %}
+<p class="muted">You are the admin: you watch only — no team and no bid button.
+   Start / stop and other controls are on the live screen.</p>
+<p><a class="btn btn-sage" href="{{ url_for('live_auction', room_id=state.room.id) }}">Open Live Screen (watch)</a></p>
+{% endif %}
+<p><a href="{{ url_for('results', room_id=state.room.id) }}">View results</a></p>
+{% endblock %}

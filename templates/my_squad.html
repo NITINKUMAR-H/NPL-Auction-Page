@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}My Squad · NCET College Auction{% endblock %}
+{% block content %}
+<h1>My Squad / My Bids — {{ user.branch_name }}</h1>
+{% if squads %}
+{% for s in squads %}
+<section class="card"><h2>{{ s.room.name }} <span class="badge">{{ s.room.status }}</span></h2>
+<p>Purse remaining: <strong>{{ s.room.purse_remaining }}</strong> points ·
+   Squad: <strong>{{ s.players|length }}/{{ team_max }}</strong> (min {{ team_min }})</p>
+{% if s.players %}
+<div class="table-wrap"><table><tr><th>Player</th><th>USN</th><th>Role</th><th>Bought for</th></tr>
+{% for p in s.players %}<tr><td><strong>{{ p.name }}</strong></td><td>{{ p.usn }}</td>
+<td>{{ p.role }}</td><td>{{ p.sold_amount }} pts</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">No players bought in this room yet.</p>{% endif %}
+{% if s.bids %}<h3>Recent bids</h3><ul>
+{% for b in s.bids %}<li>{{ b.amount }} pts for {{ b.name }} <span class="muted">({{ b.created_at }})</span></li>{% endfor %}
+</ul>{% endif %}
+<p><a class="btn btn-primary btn-small" href="{{ url_for('live_auction', room_id=s.room.id) }}">Open Live Auction</a></p>
+</section>{% endfor %}
+{% else %}<p class="muted">Your branch has not joined any room yet.
+  <a href="{{ url_for('auctions') }}">See auctions</a>.</p>{% endif %}
+{% endblock %}
