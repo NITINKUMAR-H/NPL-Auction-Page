@@ -22,7 +22,7 @@
     <div class="register-banner-content">
       <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
       <h1 class="register-banner-headline">Nagarjuna <span class="grad-text">Premier League</span></h1>
-      <p class="register-banner-sub">Player Registration — register, pay the fee yourself, and enter the auction pool after admin verification.</p>
+      <p class="register-banner-sub">Player Registration — register, pay the entry fee yourself, and enter the auction pool after admin verification.</p>
     </div>
   </section>
   <div class="register-wrap">
@@ -37,17 +37,17 @@
         <ol class="register-steps">
           <li><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail and your playing role.</small></span></li>
           <li><span class="step-num">2</span><span><strong>Your Photo</strong><small>Upload a clear photo for your player card.</small></span></li>
-          <li><span class="step-num">3</span><span><strong>Pay the Fee</strong><small>Applicant pays the fee while registering. Admin verifies it.</small></span></li>
+          <li><span class="step-num">3</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Admin verifies it.</small></span></li>
         </ol>
         <div class="player-card-fee">
           {% if fee_amount_value > 0 %}
-          <span>Registration Fee</span>
+          <span>Entry Fee — Mandatory</span>
           <strong>{{ fee_amount }}</strong>
-          <small>Pay by UPI during registration and enter the transaction ID.</small>
+          <small>Pay by UPI during registration and enter the transaction ID. Registration cannot submit without payment.</small>
           {% else %}
-          <span>Registration Fee</span>
+          <span>Entry Fee — Mandatory</span>
           <strong class="fee-tbc">To be confirmed</strong>
-          <small>amount to be confirmed by admin. Register now; fee status stays pending.</small>
+          <small>Entry fee payment is required. Amount and college UPI ID are to be confirmed by admin; registration stays pending and you will not enter the auction pool until admin verifies payment.</small>
           {% endif %}
         </div>
       </aside>
@@ -55,14 +55,15 @@
         <h2>Player Registration</h2>
         <p class="muted register-intro">Fill your details to register for the auction.</p>
         {% if fee_amount_value > 0 %}
-        <p class="fee-notice"><strong>You must pay the fee yourself while registering.</strong>
+        <p class="fee-notice"><strong>Entry fee is mandatory — you must pay it yourself while registering.</strong>
           Pay by UPI, then enter the transaction / reference ID (UTR) below.
           Registration is not complete without payment.</p>
         {% else %}
-        <p class="fee-notice">Registration fee:
-          <strong>amount to be confirmed by admin</strong>.
-          You can register now; your fee status will stay pending until the
-          admin confirms the fee and verifies your payment.</p>
+        <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
+          Amount and college UPI ID: <strong>amount to be confirmed by admin</strong>.
+          You can register now; your entry fee status will stay pending, and you
+          will not enter the auction pool until the admin confirms the fee and
+          verifies your payment.</p>
         {% endif %}
         <form method="post" enctype="multipart/form-data" class="register-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -110,10 +111,10 @@
           </label>
           <input class="upload-input" id="photo" name="photo" type="file"
                  accept="image/png,image/jpeg,image/webp,image/gif">
+          <p class="form-step"><span>3</span> Pay the Entry Fee <em class="required-mark">* Mandatory</em></p>
           {% if fee_amount_value > 0 %}
-          <p class="form-step"><span>3</span> Pay the Fee</p>
-          <section class="payment-box" aria-label="Registration fee payment">
-            <h3>Pay registration fee: {{ fee_amount }}</h3>
+          <section class="payment-box" aria-label="Entry fee payment">
+            <h3>Pay entry fee: {{ fee_amount }} <span class="required-mark">*</span></h3>
             {% if fee_upi_id %}
             <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
             <p class="upi-id">{{ fee_upi_id }}</p>
@@ -121,20 +122,34 @@
             <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
             {% endif %}
             {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
-            <label for="fee_txn_ref">Payment transaction / reference ID (UTR)</label>
+            <label for="fee_txn_ref">Payment transaction / reference ID (UTR) <span class="required-mark">*</span></label>
             <div class="field-wrap">
               <span class="field-icon" aria-hidden="true">&#129534;</span>
               <input id="fee_txn_ref" name="fee_txn_ref" required
-                     value="{{ form.get('fee_txn_ref','') }}"
+                     value="{{ form.get('fee_txn_ref','') }}" aria-required="true"
                      placeholder="Enter UTR / transaction reference ID" autocomplete="off">
             </div>
             <label class="check-row" for="fee_confirmed">
               <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
                      {% if form.get('fee_confirmed') %}checked{% endif %}>
-              <span>I have paid {{ fee_amount }}</span>
+              <span>I have paid the entry fee {{ fee_amount }} <span class="required-mark">*</span></span>
             </label>
-            <p class="muted">After you submit, the admin verifies your payment.
+            <p class="muted"><strong>Required:</strong> enter the UTR and tick
+              "I have paid" — registration will not submit without entry fee payment.
+              After you submit, the admin verifies your payment.
               You enter the auction pool only after verification.</p>
+          </section>
+          {% else %}
+          <section class="payment-box entry-fee-pending" aria-label="Entry fee payment required">
+            <h3>Entry fee payment is required</h3>
+            <p>Every new player must pay the entry fee while registering.
+              The entry fee amount and college UPI ID are
+              <strong>to be confirmed by admin</strong> — no amount is shown
+              until the admin sets it in the Admin Dashboard.</p>
+            <p class="muted">You can submit your registration now, but it will
+              stay <strong>pending</strong>: you will not be verified and will
+              not enter the auction pool until the entry fee is paid and the
+              admin verifies your payment.</p>
           </section>
           {% endif %}
           <button class="btn btn-primary register-submit" type="submit">Register</button>

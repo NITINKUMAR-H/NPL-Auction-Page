@@ -288,3 +288,23 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
 }
 @media(max-width:520px){.register-row{grid-template-columns:1fr;gap:0}}
 @media(max-width:380px){.register-banner-headline{font-size:30px}.player-card-form{padding:22px 16px 18px}.upload-btn{padding:8px 10px}}
+.required-mark{color:#b91c1c;font-weight:800}
+.form-step em.required-mark{font-style:normal;font-size:12px;letter-spacing:.4px;text-transform:uppercase;background:#fef2f2;border:1px solid #fecaca;border-radius:999px;padding:3px 9px}
+.player-card-form .entry-fee-pending{background:#fff7ed}
+/* Admin entry-fee paid view */
+.fee-summary{background:#fff;border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:var(--radius);padding:16px;margin:0 0 14px;box-shadow:0 4px 14px rgba(14,36,85,.06)}
+.fee-summary h2{font-size:1.2rem;margin:0 0 12px}
+.fee-summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.fee-stat{background:var(--page);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;padding:12px 8px;text-align:center}
+.fee-stat b{display:block;font-size:1.55rem;color:var(--navy);line-height:1.15}
+.fee-stat span{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-top:3px}
+.fee-stat.paid{border-top-color:var(--orange);background:#fff7ed}
+.fee-stat.verified{border-top-color:#047857;background:#ecfdf5}
+.fee-stat.rejected{border-top-color:#b91c1c;background:#fef2f2}
+.fee-filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.fee-filters a{color:var(--navy);text-decoration:none;font-weight:700;font-size:13.5px;border:1.5px solid var(--line);border-radius:999px;padding:7px 13px;background:#fff}
+.fee-filters a:hover{border-color:var(--orange);color:var(--orange-hover)}
+.fee-filters a.active{background:var(--navy);border-color:var(--navy);color:#fff}
+@media(max-width:760px){.fee-summary-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:380px){.fee-summary-grid{grid-template-columns:1fr 1fr}}
+.badge{white-space:nowrap}

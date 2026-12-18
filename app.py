@@ -738,16 +738,33 @@ def admin_dashboard():
 @app.route("/admin/registered-players")
 @admin_required
 def admin_registered_players():
-    players = get_db().execute("SELECT * FROM players ORDER BY created_at, id").fetchall()
+    """Admin view of registrations and who has paid the entry fee."""
+    all_players = get_db().execute(
+        "SELECT * FROM players ORDER BY created_at, id").fetchall()
     counts = {
-        "total": len(players),
-        "verified": sum(1 for p in players if p["fee_status"] == "verified"),
-        "pending": sum(1 for p in players
-                       if p["fee_status"] in ("pending", "paid_pending_verification")),
-        "rejected": sum(1 for p in players if p["fee_status"] == "rejected"),
+        "total": len(all_players),
+        "paid_waiting": sum(1 for p in all_players
+                            if p["fee_status"] == "paid_pending_verification"),
+        "verified": sum(1 for p in all_players if p["fee_status"] == "verified"),
+        "pending": sum(1 for p in all_players if p["fee_status"] == "pending"),
+        "rejected": sum(1 for p in all_players if p["fee_status"] == "rejected"),
     }
+    fee_filter = request.args.get("fee", "all")
+    status_by_filter = {
+        "paid": "paid_pending_verification",
+        "verified": "verified",
+        "pending": "pending",
+        "rejected": "rejected",
+    }
+    if fee_filter in status_by_filter:
+        players = [p for p in all_players
+                   if p["fee_status"] == status_by_filter[fee_filter]]
+    else:
+        fee_filter = "all"
+        players = all_players
     return render_template("admin_players.html", players=players,
-                           total=len(players), counts=counts)
+                           total=len(all_players), counts=counts,
+                           fee_filter=fee_filter)
 
 
 @app.route("/admin/players/<int:player_id>/fee/<action>", methods=["POST"])

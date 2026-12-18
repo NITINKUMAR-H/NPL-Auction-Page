@@ -3,14 +3,29 @@
 {% block content %}
 <h1>Admin — Registered Players</h1>
 <p class="big">Total registered: {{ total }}</p>
-<p class="muted">Fee-verified: <strong>{{ counts.verified }}</strong> ·
-   Pending: <strong>{{ counts.pending }}</strong> ·
-   Rejected: <strong>{{ counts.rejected }}</strong></p>
+<section class="fee-summary" aria-label="Entry fee payment summary">
+  <h2>Entry Fee Payments — who has paid</h2>
+  <div class="fee-summary-grid">
+    <div class="fee-stat"><b>{{ counts.total }}</b><span>Total</span></div>
+    <div class="fee-stat paid"><b>{{ counts.paid_waiting }}</b><span>Paid waiting verification</span></div>
+    <div class="fee-stat verified"><b>{{ counts.verified }}</b><span>Verified</span></div>
+    <div class="fee-stat"><b>{{ counts.pending }}</b><span>Pending (not paid)</span></div>
+    <div class="fee-stat rejected"><b>{{ counts.rejected }}</b><span>Rejected</span></div>
+  </div>
+  <nav class="fee-filters" aria-label="Filter players by entry fee status">
+    <a href="{{ url_for('admin_registered_players') }}" class="{% if fee_filter == 'all' %}active{% endif %}">All ({{ counts.total }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='paid') }}" class="{% if fee_filter == 'paid' %}active{% endif %}">Paid waiting verification ({{ counts.paid_waiting }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='verified') }}" class="{% if fee_filter == 'verified' %}active{% endif %}">Verified ({{ counts.verified }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='pending') }}" class="{% if fee_filter == 'pending' %}active{% endif %}">Pending ({{ counts.pending }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='rejected') }}" class="{% if fee_filter == 'rejected' %}active{% endif %}">Rejected ({{ counts.rejected }})</a>
+  </nav>
+</section>
 <p class="muted">Every registration from the separate Register page appears here.
-   Registration fee: <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
-   Applicants pay by UPI while registering and enter their transaction /
-   reference ID (UTR). Verify the payment against the college UPI account,
-   then click Verify. Only fee-verified players enter the auction pool.</p>
+   Entry fee: <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
+   New players must pay the entry fee by UPI while registering and enter their
+   transaction / reference ID (UTR). Check the UTR below against the college
+   UPI account, then click Verify. Only entry-fee-verified players enter the
+   auction pool.</p>
 {% if players %}
 <section class="card danger-zone">
   <h2>Delete players</h2>
@@ -30,17 +45,17 @@
 {% endif %}
 {% if players %}
 <div class="table-wrap"><table>
-<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Fee status</th><th>Fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th><th>Delete player</th></tr>
+<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Entry fee status</th><th>Entry fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th><th>Delete player</th></tr>
 {% for p in players %}
 <tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
 <td><strong>{{ p.name }}</strong></td>
 <td>{{ p.usn }}</td><td>{{ p.gmail }}</td><td>{{ p.role }}</td><td>{{ p.base_price }}</td>
 <td><span class="badge fee-{{ p.fee_status }}">
   {% if p.fee_status == 'verified' %}Verified
-  {% elif p.fee_status == 'paid_pending_verification' %}Paid — pending verification
+  {% elif p.fee_status == 'paid_pending_verification' %}Paid - waiting verification
   {% elif p.fee_status == 'rejected' %}Rejected
-  {% else %}Pending{% endif %}</span>
-  {% if p.fee_paid_at %}<br><small class="muted">{{ p.fee_paid_at }}</small>{% endif %}</td>
+  {% else %}Pending (not paid){% endif %}</span>
+  {% if p.fee_paid_at %}<br><small class="muted">Paid at: {{ p.fee_paid_at }}</small>{% endif %}</td>
 <td>{% if p.fee_amount_snapshot %}₹{{ '{:,.0f}'.format(p.fee_amount_snapshot) if p.fee_amount_snapshot == p.fee_amount_snapshot|int else '{:,.2f}'.format(p.fee_amount_snapshot) }}{% else %}—{% endif %}</td>
 <td>{{ p.fee_txn_ref or '—' }}</td>
 <td><div class="fee-actions">
@@ -58,5 +73,5 @@
   <input type="hidden" name="confirm_delete" value="1">
   <button class="btn btn-small btn-danger" type="submit">Delete</button></form></td></tr>
 {% endfor %}</table></div>
-{% else %}<p class="muted">No players registered yet.</p>{% endif %}
+{% elif total %}<p class="muted">No players in this entry fee status.</p>{% else %}<p class="muted">No players registered yet.</p>{% endif %}
 {% endblock %}

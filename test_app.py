@@ -71,7 +71,9 @@ check("register unique design: campus banner, player card, steps, photo upload",
       and b"Enter full name" in r.data and b"Enter USN" in r.data
       and b"Enter Gmail" in r.data and b"upload-box" in r.data
       and b"photoPreview" in r.data
-      and b"e.g. 1NC24CS146" not in r.data and b"you@gmail.com" not in r.data)
+      and b"e.g. 1NC24CS146" not in r.data and b"you@gmail.com" not in r.data
+      and b"Pay the Entry Fee" in r.data and b"Entry fee payment is required" in r.data
+      and b"Mandatory" in r.data)
 for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24CS002"),
                                  ("Test Three", "1NC24CS003")], start=1):
     data = {"name": name, "usn": usn, "gmail": f"test{i}@gmail.com", "role": "Batsman",
@@ -101,7 +103,7 @@ check("admin sees registered players + total + photo",
 for pid in (1, 2, 3):
     r = post(c, f"/admin/players/{pid}/fee/verify")
 check("admin verifies fee payments", b"Fee payment verified" in r.data
-      and b"Fee-verified:" in r.data)
+      and b"Entry Fee Payments" in r.data and b"Verified" in r.data)
 r = c.get("/")
 check("home count rises after fee verification",
       b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
@@ -228,9 +230,14 @@ r = post(c, "/register-player",
 check("applicant pays during registration -> pending verification",
       b"pending admin verification" in r.data)
 r = c.get("/admin/registered-players")
-check("admin sees payment status, amount and transaction ref",
-      b"Paid" in r.data and b"pending verification" in r.data
-      and b"UTR123456789" in r.data and "₹200".encode() in r.data)
+check("admin sees who paid: status, amount, UTR and paid time",
+      b"Paid - waiting verification" in r.data
+      and b"Paid waiting verification" in r.data
+      and b"UTR123456789" in r.data and "₹200".encode() in r.data
+      and b"Paid at:" in r.data)
+r = c.get("/admin/registered-players?fee=paid")
+check("admin filter shows only paid-waiting players",
+      b"Test Four" in r.data and b"Test One" not in r.data)
 r = c.get("/players")
 check("paid-but-unverified player is not in the pool yet",
       b"Test Four" not in r.data)
