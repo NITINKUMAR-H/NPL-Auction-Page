@@ -530,6 +530,74 @@ def players_pool():
     return render_template("players.html", players=players)
 
 
+FEE_STATUS_LABELS = {
+    "verified": "Verified",
+    "paid_pending_verification": "Paid - waiting verification",
+    "pending": "Pending",
+    "rejected": "Rejected",
+}
+
+
+def _player_initials(name):
+    parts = [p for p in re.split(r"\s+", (name or "").strip()) if p]
+    if not parts:
+        return "?"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+@app.route("/all-players")
+def all_players():
+    """Players page: card gallery of everyone who has registered.
+
+    Clicking a card shows that player's details. Gmail / payment details
+    are admin-only — branch and guest visitors never receive them.
+    The Players Pool (/players) stays fee-verified only, as before.
+    """
+    user = current_user()
+    is_admin = bool(user and user["role"] == "admin")
+    rows = get_db().execute(
+        "SELECT p.*, "
+        " (SELECT u.branch_name FROM room_players rp"
+        "   JOIN users u ON u.id = rp.sold_to_branch_id"
+        "   WHERE rp.player_id = p.id AND rp.status = 'sold'"
+        "   ORDER BY rp.room_id DESC LIMIT 1) AS sold_branch,"
+        " (SELECT rp.sold_amount FROM room_players rp"
+        "   WHERE rp.player_id = p.id AND rp.status = 'sold'"
+        "   ORDER BY rp.room_id DESC LIMIT 1) AS sold_amount,"
+        " (SELECT r.name FROM room_players rp"
+        "   JOIN rooms r ON r.id = rp.room_id"
+        "   WHERE rp.player_id = p.id AND rp.status = 'sold'"
+        "   ORDER BY rp.room_id DESC LIMIT 1) AS sold_room"
+        " FROM players p"
+        " ORDER BY CASE p.fee_status"
+        "   WHEN 'verified' THEN 0"
+        "   WHEN 'paid_pending_verification' THEN 1"
+        "   WHEN 'pending' THEN 2"
+        "   ELSE 3 END,"
+        " p.name COLLATE NOCASE, p.id").fetchall()
+    players = []
+    for row in rows:
+        player = dict(row)
+        player["fee_label"] = FEE_STATUS_LABELS.get(
+            player["fee_status"], player["fee_status"])
+        player["initials"] = _player_initials(player["name"])
+        player["registered_on"] = (player["created_at"] or "")[:10]
+        if not is_admin:
+            # Privacy: contact + payment details never leave the server
+            # for branch/guest visitors.
+            player["gmail"] = ""
+            player["fee_txn_ref"] = ""
+            player["fee_amount_snapshot"] = None
+            player["fee_paid_at"] = None
+        players.append(player)
+    roles = [role for role in ROLES
+             if any(p["role"] == role for p in players)]
+    return render_template("registered_players.html", players=players,
+                           roles=roles, is_admin=is_admin)
+
+
 @app.route("/reports")
 def reports():
     rooms = get_db().execute(

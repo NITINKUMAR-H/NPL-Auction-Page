@@ -97,7 +97,13 @@ SECRET_KEY="a-long-random-secret" python app.py
    with a message and no registration is saved. In the department
    **More** menu, **Players Pool** and **Reports & History** appear only
    after that department has joined an auction room; before joining, the
-   menu shows only Home, Auctions and My Squad.
+   menu shows Home, Auctions, Players and My Squad. The **Players** page
+   (`/all-players`, in the guest nav and both More menus) shows a card for
+   everyone who has registered — photo, name, USN, role and entry-fee
+   status — and clicking a card opens that player's details (registered
+   date, base price, sold team/amount). Player Gmail is shown only to the
+   admin; departments and guests never see Gmail or payment details. The
+   **Players Pool** (`/players`) stays fee-verified players only.
 6. **Admin starts the auction → rules are shown first.** Every branch must read
    and accept the rules before entering. Admin then clicks **Open Bidding**.
    Rules text is admin-editable per room; the default placeholder is

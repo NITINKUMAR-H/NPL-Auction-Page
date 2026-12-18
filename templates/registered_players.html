@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Players · Nagarjuna Premier League{% endblock %}
+{% block content %}
+<h1>Players</h1>
+<p class="muted">Everyone who has registered for the Nagarjuna Premier League
+  auction. Click a player card to see the full details.</p>
+
+{% if players %}
+<p><span class="badge">{{ players|length }} registered</span>
+  <span class="badge fee-verified">{{ players|selectattr('fee_status', 'equalto', 'verified')|list|length }} fee verified</span></p>
+
+<div class="players-filters" role="search">
+  <div>
+    <label for="player-search">Search player</label>
+    <input id="player-search" type="search" placeholder="Search by name or USN"
+           autocomplete="off">
+  </div>
+  <div>
+    <label for="player-role-filter">Role</label>
+    <select id="player-role-filter">
+      <option value="">All roles</option>
+      {% for role in roles %}<option value="{{ role }}">{{ role }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="player-status-filter">Entry fee status</label>
+    <select id="player-status-filter">
+      <option value="">All statuses</option>
+      <option value="verified">Verified</option>
+      <option value="paid_pending_verification">Paid - waiting verification</option>
+      <option value="pending">Pending</option>
+      <option value="rejected">Rejected</option>
+    </select>
+  </div>
+</div>
+
+<div class="players-grid" id="players-grid">
+  {% for p in players %}
+  <button type="button" class="player-tile" aria-haspopup="dialog"
+          data-name="{{ p.name }}" data-usn="{{ p.usn }}" data-role="{{ p.role }}"
+          data-fee-status="{{ p.fee_status }}" data-fee-label="{{ p.fee_label }}"
+          data-registered-on="{{ p.registered_on }}"
+          data-base-price="{{ p.base_price }}"
+          data-initials="{{ p.initials }}"
+          {% if p.photo %}data-photo="{{ url_for('uploaded_photo', filename=p.photo) }}"{% endif %}
+          {% if p.sold_branch %}data-sold-branch="{{ p.sold_branch }}"
+          data-sold-amount="{{ p.sold_amount }}"
+          data-sold-room="{{ p.sold_room }}"{% endif %}
+          {% if is_admin %}data-gmail="{{ p.gmail }}"{% endif %}>
+    {% if p.photo %}
+    <img class="player-tile-photo" src="{{ url_for('uploaded_photo', filename=p.photo) }}"
+         alt="Photo of {{ p.name }}">
+    {% else %}
+    <span class="player-tile-photo player-tile-initials" aria-hidden="true">{{ p.initials }}</span>
+    {% endif %}
+    <span class="player-tile-name">{{ p.name }}</span>
+    <span class="player-tile-usn">{{ p.usn }}</span>
+    <span class="player-tile-badges">
+      <span class="badge">{{ p.role }}</span>
+      <span class="badge fee-{{ p.fee_status }}">{{ p.fee_label }}</span>
+      {% if p.sold_branch %}<span class="badge live">Sold to {{ p.sold_branch }}</span>{% endif %}
+    </span>
+    <span class="player-tile-hint">Click for details</span>
+  </button>
+  {% endfor %}
+</div>
+<p class="muted players-no-results" id="players-no-results" hidden>
+  No players match your search.</p>
+
+<div class="player-modal-backdrop" id="player-modal-backdrop" hidden>
+  <div class="player-modal" role="dialog" aria-modal="true"
+       aria-labelledby="player-modal-name">
+    <button type="button" class="player-modal-close" id="player-modal-close"
+            aria-label="Close player details">&times;</button>
+    <div class="player-modal-head">
+      <img class="player-modal-photo" id="player-modal-photo" alt="" hidden>
+      <span class="player-modal-photo player-tile-initials"
+            id="player-modal-initials" aria-hidden="true"></span>
+      <div>
+        <h2 id="player-modal-name"></h2>
+        <p class="muted" id="player-modal-usn"></p>
+        <p class="player-tile-badges">
+          <span class="badge" id="player-modal-role"></span>
+          <span class="badge" id="player-modal-fee"></span>
+        </p>
+      </div>
+    </div>
+    <dl class="player-detail-list">
+      <div><dt>USN</dt><dd id="player-detail-usn"></dd></div>
+      <div><dt>Role</dt><dd id="player-detail-role"></dd></div>
+      <div><dt>Entry fee status</dt><dd id="player-detail-fee"></dd></div>
+      <div><dt>Registered on</dt><dd id="player-detail-registered"></dd></div>
+      <div><dt>Base price</dt><dd id="player-detail-base-price"></dd></div>
+      <div id="player-detail-sold-row" hidden>
+        <dt>Sold</dt><dd id="player-detail-sold"></dd></div>
+      {% if is_admin %}
+      <div><dt>Gmail (admin only)</dt><dd id="player-detail-gmail"></dd></div>
+      {% endif %}
+    </dl>
+    {% if is_admin %}
+    <p><a class="btn btn-navy" href="{{ url_for('admin_registered_players') }}">
+      Manage in Registered Players</a></p>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card players-empty">
+  <h2>No players registered yet</h2>
+  <p class="muted">Registered players will appear here as cards. Click a card
+    to see that player's details.</p>
+  {% if not user %}
+  <p><a class="btn btn-primary" href="{{ url_for('register_player') }}">
+    Register as Player</a></p>
+  {% elif user.role == 'branch' %}
+  <p class="muted">Department accounts can only bid on players — students
+    register as players while logged out.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var grid = document.getElementById('players-grid');
+  if (!grid) return;
+  var tiles = Array.prototype.slice.call(grid.querySelectorAll('.player-tile'));
+  var search = document.getElementById('player-search');
+  var roleFilter = document.getElementById('player-role-filter');
+  var statusFilter = document.getElementById('player-status-filter');
+  var noResults = document.getElementById('players-no-results');
+
+  function applyFilters() {
+    var q = (search.value || '').trim().toLowerCase();
+    var role = roleFilter.value;
+    var status = statusFilter.value;
+    var visible = 0;
+    tiles.forEach(function (tile) {
+      var matches = (!q || tile.dataset.name.toLowerCase().indexOf(q) !== -1
+                     || tile.dataset.usn.toLowerCase().indexOf(q) !== -1)
+        && (!role || tile.dataset.role === role)
+        && (!status || tile.dataset.feeStatus === status);
+      tile.hidden = !matches;
+      if (matches) visible += 1;
+    });
+    noResults.hidden = visible !== 0;
+  }
+  [search, roleFilter, statusFilter].forEach(function (el) {
+    el.addEventListener('input', applyFilters);
+    el.addEventListener('change', applyFilters);
+  });
+
+  var backdrop = document.getElementById('player-modal-backdrop');
+  var closeBtn = document.getElementById('player-modal-close');
+  var lastTile = null;
+  function setText(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = value || '';
+  }
+  function openModal(tile) {
+    lastTile = tile;
+    var d = tile.dataset;
+    setText('player-modal-name', d.name);
+    setText('player-modal-usn', d.usn);
+    setText('player-modal-role', d.role);
+    var feeBadge = document.getElementById('player-modal-fee');
+    feeBadge.textContent = d.feeLabel;
+    feeBadge.className = 'badge fee-' + d.feeStatus;
+    setText('player-detail-usn', d.usn);
+    setText('player-detail-role', d.role);
+    setText('player-detail-fee', d.feeLabel);
+    setText('player-detail-registered', d.registeredOn || '—');
+    setText('player-detail-base-price',
+            d.basePrice ? d.basePrice + ' points' : '—');
+    var soldRow = document.getElementById('player-detail-sold-row');
+    if (d.soldBranch) {
+      soldRow.hidden = false;
+      setText('player-detail-sold',
+              'Sold to ' + d.soldBranch + ' for ' + d.soldAmount + ' points'
+              + (d.soldRoom ? ' (' + d.soldRoom + ')' : ''));
+    } else {
+      soldRow.hidden = true;
+    }
+    setText('player-detail-gmail', d.gmail || '—');
+    var photo = document.getElementById('player-modal-photo');
+    var initials = document.getElementById('player-modal-initials');
+    if (d.photo) {
+      photo.src = d.photo;
+      photo.alt = 'Photo of ' + d.name;
+      photo.hidden = false;
+      initials.hidden = true;
+    } else {
+      photo.hidden = true;
+      photo.removeAttribute('src');
+      initials.textContent = d.initials || '?';
+      initials.hidden = false;
+    }
+    backdrop.hidden = false;
+    document.body.style.overflow = 'hidden';
+    closeBtn.focus();
+  }
+  function closeModal() {
+    backdrop.hidden = true;
+    document.body.style.overflow = '';
+    if (lastTile) lastTile.focus();
+  }
+  tiles.forEach(function (tile) {
+    tile.addEventListener('click', function () { openModal(tile); });
+  });
+  closeBtn.addEventListener('click', closeModal);
+  backdrop.addEventListener('click', function (e) {
+    if (e.target === backdrop) closeModal();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !backdrop.hidden) closeModal();
+  });
+})();
+</script>
+{% endblock %}

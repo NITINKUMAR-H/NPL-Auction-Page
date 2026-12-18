@@ -62,9 +62,15 @@ check("header brand fixed to left, nav right (full-width header)",
       c.get("/static/css/style.css").data
       and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
 _guest_nav = c.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
-check("guest header: Register as Player + Login visible, no More menu",
-      b"Register as Player" in _guest_nav and b"Login" in _guest_nav
+check("guest header: Players + Register as Player + Login visible, no More menu",
+      b'href="/all-players"' in _guest_nav and b">Players</a>" in _guest_nav
+      and b"Register as Player" in _guest_nav and b"Login" in _guest_nav
       and b'id="more-btn"' not in _guest_nav)
+r = c.get("/all-players")
+check("players page empty state with guest Register button",
+      r.status_code == 200 and b"No players registered yet" in r.data
+      and b"Register as Player" in r.data
+      and b'class="player-tile"' not in r.data)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
@@ -133,8 +139,9 @@ r = login(b, "cse", "branch123")
 check("branch cse login (one login per dept)", r.status_code == 200)
 _nav = b.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("branch More before joining room: no Players Pool/Reports/Register",
+check("branch More before joining room: Players yes, no Pool/Reports/Register",
       all(x in _dropdown for x in [b"Home", b"Auctions", b"My Squad"])
+      and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Players Pool" not in _dropdown
       and b"Reports &amp; History" not in _dropdown
       and b"Register as Player" not in _nav)
@@ -174,6 +181,7 @@ check("admin header: only More + Admin pill + Logout, links in More, no Register
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
                b"Admin Dashboard", b"Registered Players"])
+      and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Register as Player" not in _nav
       and _nav.index(b"Admin Dashboard") > _nav.index(b'id="more-dropdown"')
       and _nav.index(b"Logout") > _nav.index(b'id="more-dropdown"'))
@@ -446,5 +454,52 @@ r = post(mail_guest, "/register-player",
 check("no email config: registration still succeeds, no false sent claim",
       b"Registration saved" in r.data
       and b"confirmation email has been sent" not in r.data)
+
+# Players page: registered-player cards, click-for-details, Gmail privacy
+import sqlite3 as _sqlite3
+_db = _sqlite3.connect(os.environ["DATABASE_PATH"])
+_cse_id = _db.execute(
+    "SELECT id FROM users WHERE username='cse'").fetchone()[0]
+_cur = _db.execute(
+    "INSERT INTO players(name,usn,gmail,role,base_price,fee_status,fee_paid)"
+    " VALUES(?,?,?,?,?,?,1)",
+    ("Sold Star", "1NC24CS010", "soldstar@gmail.com", "All-rounder", 300,
+     "verified"))
+_db.execute(
+    "INSERT INTO room_players(room_id,player_id,order_no,status,"
+    "sold_to_branch_id,sold_amount) VALUES(1,?,99,'sold',?,850)",
+    (_cur.lastrowid, _cse_id))
+_db.commit(); _db.close()
+_gallery_guest = auction.app.test_client()
+r = _gallery_guest.get("/all-players")
+check("players page lists registered cards with details data + filters/modal",
+      r.status_code == 200 and b'class="player-tile"' in r.data
+      and b"Mail Test" in r.data and b"1NC24CS006" in r.data
+      and b"Paid - waiting verification" in r.data
+      and b"player-search" in r.data and b"player-role-filter" in r.data
+      and b"player-status-filter" in r.data
+      and b'id="player-modal-backdrop"' in r.data
+      and b"Click for details" in r.data
+      and b'data-base-price="300"' in r.data
+      and b"Registered on" in r.data)
+check("players page shows sold team and amount on card/detail",
+      b"Sold Star" in r.data and b"Sold to CSE" in r.data
+      and b'data-sold-amount="850"' in r.data)
+check("players page hides Gmail/UTR from guests",
+      b"mailtest@gmail.com" not in r.data
+      and b"soldstar@gmail.com" not in r.data
+      and b"UTR555000111" not in r.data and b"data-gmail" not in r.data)
+r = b.get("/all-players")
+check("players page hides Gmail from departments, Players in More",
+      b"Mail Test" in r.data and b"mailtest@gmail.com" not in r.data
+      and b"data-gmail" not in r.data
+      and b'href="/all-players"' in r.data)
+r = c.get("/all-players")
+check("players page shows Gmail + manage link to admin only",
+      b"mailtest@gmail.com" in r.data and b"Gmail (admin only)" in r.data
+      and b"Manage in Registered Players" in r.data)
+r = _gallery_guest.get("/players")
+check("players pool still fee-verified only (gallery is separate)",
+      b"Sold Star" in r.data and b"Mail Test" not in r.data)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

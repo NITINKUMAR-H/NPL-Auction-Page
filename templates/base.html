@@ -26,6 +26,8 @@
              {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
           <a role="menuitem" href="{{ url_for('auctions') }}"
              {% if request.endpoint == 'auctions' %}class="active" aria-current="page"{% endif %}>Auctions</a>
+          <a role="menuitem" href="{{ url_for('all_players') }}"
+             {% if request.endpoint == 'all_players' %}class="active" aria-current="page"{% endif %}>Players</a>
           {% if branch_joined_room %}
           {# Shown only after this department joins an auction room. #}
           <a role="menuitem" href="{{ url_for('players_pool') }}"
@@ -54,6 +56,8 @@
              {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
           <a role="menuitem" href="{{ url_for('auctions') }}"
              {% if request.endpoint == 'auctions' %}class="active" aria-current="page"{% endif %}>Auctions</a>
+          <a role="menuitem" href="{{ url_for('all_players') }}"
+             {% if request.endpoint == 'all_players' %}class="active" aria-current="page"{% endif %}>Players</a>
           <a role="menuitem" href="{{ url_for('players_pool') }}"
              {% if request.endpoint == 'players_pool' %}class="active" aria-current="page"{% endif %}>Players Pool</a>
           <a role="menuitem" href="{{ url_for('reports') }}"
@@ -71,6 +75,7 @@
     {% else %}
       <a href="{{ url_for('home') }}">Home</a>
       <a href="{{ url_for('auctions') }}">Auctions</a>
+      <a href="{{ url_for('all_players') }}">Players</a>
       <a href="{{ url_for('players_pool') }}">Players Pool</a>
       <a href="{{ url_for('reports') }}">Reports &amp; History</a>
       <a href="{{ url_for('register_player') }}">Register as Player</a>
