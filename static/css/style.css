@@ -16,10 +16,10 @@ img{max-width:100%}
 h1,h2,h3{color:var(--navy);margin:0 0 8px}
 p{margin:0 0 12px}
 /* Header — navy topbar like LostLink */
-header.site{background:var(--navy);color:var(--white)}
-header.site .wrap{max-width:var(--container);margin:auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header.site{background:var(--navy);color:var(--white);width:100%}
+header.site .wrap{max-width:none;width:100%;margin:0;padding:10px 20px;display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
 .logo-slot{width:48px;height:48px;background:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:800;font-size:13px;text-align:center;line-height:1.1;flex:none;overflow:hidden}
-.brand{font-weight:800;line-height:1.2;color:#fff;text-decoration:none;font-size:1.02rem}
+.brand{font-weight:800;line-height:1.2;color:#fff;text-decoration:none;font-size:1.02rem;text-align:left;min-width:0}
 .brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
 .brand .brand-accent{color:var(--orange)}
 nav.main{display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;margin-left:auto}

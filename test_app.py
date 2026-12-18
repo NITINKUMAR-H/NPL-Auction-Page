@@ -57,6 +57,10 @@ check("login clean: no examples, eye show/hide design", b"Examples:" not in r.da
       and b"e.g. cse" not in r.data and b"Enter username" in r.data
       and b"Enter password" in r.data and b'aria-label="Show password"' in r.data
       and b"icon-eye" in r.data and b"icon-eye-off" in r.data)
+check("header brand fixed to left, nav right (full-width header)",
+      b"header.site .wrap{max-width:none;width:100%;margin:0" in
+      c.get("/static/css/style.css").data
+      and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
