@@ -127,6 +127,27 @@ check("fee setting saved (blank = to be confirmed)", b"amount to be confirmed" i
 r = post(c, "/admin/players/1/base-price", {"base_price": "500"})
 check("admin edits base price in pool", b"Base price updated" in r.data)
 
+# Only admin can create a room: form is admin-only, guests are blocked
+r = c.get("/admin")
+check("create room form visible to admin only (dashboard)",
+      b"Create Auction Room" in r.data and b'action="/admin/rooms"' in r.data
+      and b">Create Room</button>" in r.data)
+g = auction.app.test_client()
+_guest_pages = b"".join(g.get(p).data for p in
+                        ("/", "/auctions", "/players", "/all-players",
+                         "/register-player", "/reports"))
+check("guest pages have no create-room UI",
+      b"Create Auction Room" not in _guest_pages
+      and b">Create Room</button>" not in _guest_pages
+      and b'action="/admin/rooms"' not in _guest_pages
+      and b'href="/admin/rooms"' not in _guest_pages)
+r = post(g, "/admin/rooms", {"name": "Guest Forbidden Room", "purse": "10000",
+                             "rules_text": "Guest rules"})
+check("guest cannot create room (login required, no room created)",
+      b"Please log in first" in r.data and b"Welcome back" in r.data
+      and b"Guest Forbidden Room" not in g.get("/auctions").data
+      and b"<b>0</b><span>AUCTION ROOMS</span>" in g.get("/").data)
+
 # Admin creates room (only admin can)
 r = post(c, "/admin/rooms", {"name": "Test Auction", "purse": "10000",
                              "rules_text": "Test rules: highest bid wins."})
@@ -145,8 +166,24 @@ check("branch More before joining room: Players yes, no Pool/Reports/Register",
       and b"Players Pool" not in _dropdown
       and b"Reports &amp; History" not in _dropdown
       and b"Register as Player" not in _nav)
-r = post(b, "/admin/rooms", {"name": "Nope", "purse": "100"})
-check("non-admin cannot create room (403)", r.status_code == 403)
+_branch_pages = b"".join(b.get(p).data for p in
+                         ("/", "/auctions", "/players", "/all-players",
+                          "/my-squad", f"/rooms/{room_id}/lobby"))
+check("department pages + More menu have no create-room UI",
+      b"Create Auction Room" not in _branch_pages
+      and b">Create Room</button>" not in _branch_pages
+      and b'action="/admin/rooms"' not in _branch_pages
+      and b'href="/admin/rooms"' not in _branch_pages
+      and b"Admin Dashboard" not in _branch_pages)
+r = b.get("/admin", follow_redirects=False)
+check("department cannot open admin dashboard/create-room page (403)",
+      r.status_code == 403)
+r = post(b, "/admin/rooms", {"name": "Branch Forbidden Room", "purse": "100",
+                             "rules_text": "Branch rules"})
+check("non-admin cannot create room (403, no room created)",
+      r.status_code == 403
+      and b"Branch Forbidden Room" not in b.get("/auctions").data
+      and b"<b>1</b><span>AUCTION ROOMS</span>" in b.get("/").data)
 r = post(b, f"/rooms/{room_id}/join")
 check("cse joins lobby", b"CSE joined" in r.data)
 e = auction.app.test_client()
