@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <header class="site"><div class="wrap">
   <!-- NCET logo embedded in static/css/hero-images.css (same as LostLink). -->
   <span class="logo-slot">NCET</span>
@@ -32,7 +32,7 @@
     {% else %}<a href="{{ url_for('login') }}">Login</a>{% endif %}
   </nav>
 </div></header>
-<main>
+<main class="{% block main_class %}{% endblock %}">
   {% for category, message in get_flashed_messages(with_categories=true) %}
     <div class="flash {{ category }}">{{ message }}</div>
   {% endfor %}

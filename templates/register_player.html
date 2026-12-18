@@ -10,13 +10,13 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
 </head>
-<body>
+<body class="register-page">
 <header class="site"><div class="wrap">
   <span class="logo-slot">NCET</span>
   <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
     <small>Nagarjuna Premier League · Player Registration · NAAC A+ · Est. 2001</small></a>
 </div></header>
-<main style="max-width:560px">
+<main class="register-main">
   {% for category, message in get_flashed_messages(with_categories=true) %}
     <div class="flash {{ category }}">{{ message }}</div>
   {% endfor %}

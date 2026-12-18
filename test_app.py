@@ -48,6 +48,11 @@ check("home 200 + headline + live stats", r.status_code == 200
       and b"<b>0</b><span>AUCTION ROOMS</span>" in r.data
       and b"<b>0</b><span>PLAYERS SOLD</span>" in r.data
       and b"15000+" not in r.data)
+r = c.get("/login")
+check("login page redesigned + no motto", r.status_code == 200
+      and b"Nagarjuna" in r.data and b"Premier League" in r.data
+      and b"Welcome back" in r.data and b"passwordToggle" in r.data
+      and b"Innovate. Ignite. Inspire." not in r.data)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
