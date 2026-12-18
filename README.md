@@ -94,7 +94,10 @@ SECRET_KEY="a-long-random-secret" python app.py
    Department accounts can never register as players — they only bid.
    Students register as players on `/register-player` while logged out;
    a logged-in department (or admin) opening that page is redirected
-   with a message and no registration is saved.
+   with a message and no registration is saved. In the department
+   **More** menu, **Players Pool** and **Reports & History** appear only
+   after that department has joined an auction room; before joining, the
+   menu shows only Home, Auctions and My Squad.
 6. **Admin starts the auction → rules are shown first.** Every branch must read
    and accept the rules before entering. Admin then clicks **Open Bidding**.
    Rules text is admin-editable per room; the default placeholder is
@@ -239,6 +242,29 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 > restarts. (The app also honours `DATABASE_PATH` / `UPLOAD_DIR` /
 > `INSTANCE_DIR` if you need custom paths.) For a big multi-college
 > deployment, move to PostgreSQL + object storage later.
+
+### Confirmation email (Brevo) — player gets a mail on registering
+
+When a player registers, the site emails a confirmation to the Gmail they
+gave (name, USN, role, entry fee status, next step). Render blocks
+outbound SMTP, so sending uses the **Brevo HTTPS API**. The code is ready;
+live sending starts only after these are set — until then registrations
+still succeed and the email is skipped (the site never claims an email
+was sent when it was not):
+
+1. Create a free account at **brevo.com**.
+2. In Brevo, add and **verify a sender email** (Senders & IP / Senders —
+   use an email you control; a college domain sender is better if the
+   college allows it).
+3. Create an **API key** in Brevo (Settings → SMTP & API → API Keys).
+4. In Render → your service → **Environment**, add:
+   `BREVO_API_KEY=` your Brevo API key, and `MAIL_FROM=` the verified
+   sender email. Save (Render redeploys).
+5. Register a test player with your own Gmail and check the inbox
+   (also check spam/promotions the first time).
+
+Local development can instead use SMTP env vars (`SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`); on Render always use Brevo.
 
 ## Still open (not invented in code)
 

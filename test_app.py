@@ -123,6 +123,13 @@ room_id = 1
 b = auction.app.test_client()
 r = login(b, "cse", "branch123")
 check("branch cse login (one login per dept)", r.status_code == 200)
+_nav = b.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+_dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
+check("branch More before joining room: no Players Pool/Reports/Register",
+      all(x in _dropdown for x in [b"Home", b"Auctions", b"My Squad"])
+      and b"Players Pool" not in _dropdown
+      and b"Reports &amp; History" not in _dropdown
+      and b"Register as Player" not in _nav)
 r = post(b, "/admin/rooms", {"name": "Nope", "purse": "100"})
 check("non-admin cannot create room (403)", r.status_code == 403)
 r = post(b, f"/rooms/{room_id}/join")
@@ -157,7 +164,7 @@ check("admin header unchanged: admin links visible, no More menu",
 r = b.get("/")
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("department header: only More + pill + Logout visible, links in More dropdown",
+check("department header after joining: More + pill + Logout, Pool/Reports now in More, no Register",
       b'id="more-btn"' in _nav and b"Logout" in _nav and b"user-pill" in _nav
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
@@ -375,5 +382,53 @@ r = login(fresh, "cse", "branch123")
 check("branch logins survive delete all", r.status_code == 200)
 r = login(fresh, "admin", "admin123")
 check("admin login survives delete all", b"Admin Dashboard" in r.data)
+
+
+# Confirmation email on registration (mocked sender; no real email)
+_sent = []
+_real_sender = auction.send_registration_confirmation
+auction.send_registration_confirmation = lambda player: _sent.append(player) or True
+mail_guest = auction.app.test_client()
+r = post(mail_guest, "/register-player",
+         {"name": "Mail Test", "usn": "1NC24CS006", "gmail": "mailtest@gmail.com",
+          "role": "All-rounder", "fee_txn_ref": "UTR555000111",
+          "fee_confirmed": "yes"})
+check("registration sends confirmation email to player Gmail",
+      len(_sent) == 1 and _sent[0]["gmail"] == "mailtest@gmail.com"
+      and _sent[0]["name"] == "Mail Test" and _sent[0]["usn"] == "1NC24CS006"
+      and _sent[0]["role"] == "All-rounder"
+      and b"confirmation email has been sent to mailtest@gmail.com" in r.data)
+_subject, _text, _html = auction.build_registration_email(_sent[0])
+check("confirmation email content: subject, name, USN, role, fee status",
+      "Registration received" in _subject and "Nagarjuna Premier League" in _subject
+      and "Mail Test" in _text and "1NC24CS006" in _text
+      and "All-rounder" in _html and "waiting for admin verification" in _text)
+
+def _boom(player):
+    raise RuntimeError("mail down")
+auction.send_registration_confirmation = _boom
+r = post(mail_guest, "/register-player",
+         {"name": "Mail Fail", "usn": "1NC24CS007", "gmail": "mailfail@gmail.com",
+          "role": "Bowler", "fee_txn_ref": "UTR555000222",
+          "fee_confirmed": "yes"})
+check("email failure does not break registration, no false sent claim",
+      b"Registration saved" in r.data
+      and b"confirmation email has been sent" not in r.data
+      and b"Mail Fail" in c.get("/admin/registered-players").data)
+auction.send_registration_confirmation = _real_sender
+for _k in ("BREVO_API_KEY", "MAIL_FROM", "BREVO_SENDER_EMAIL", "SMTP_HOST"):
+    os.environ.pop(_k, None)
+check("no email config: sender skips gracefully (False, no crash)",
+      auction.send_registration_confirmation(
+          {"name": "No Config", "usn": "1NC24CS008",
+           "gmail": "noconfig@gmail.com", "role": "Batsman",
+           "fee_status": "pending"}) is False)
+r = post(mail_guest, "/register-player",
+         {"name": "No Config", "usn": "1NC24CS008", "gmail": "noconfig@gmail.com",
+          "role": "Batsman", "fee_txn_ref": "UTR555000333",
+          "fee_confirmed": "yes"})
+check("no email config: registration still succeeds, no false sent claim",
+      b"Registration saved" in r.data
+      and b"confirmation email has been sent" not in r.data)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

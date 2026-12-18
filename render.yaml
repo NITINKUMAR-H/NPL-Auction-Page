@@ -32,5 +32,13 @@ services:
         sync: false
       - key: BRANCH_PASSWORD
         sync: false
+      # Player registration confirmation email (Brevo HTTPS API; Render
+      # blocks SMTP). Set both in Render -> Environment after verifying a
+      # sender in Brevo. Until then registrations still work, email is
+      # simply skipped. See README "Confirmation email (Brevo)".
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       # DATA_DIR is only for a paid persistent disk (mount path /var/data).
       # Do not set it on the free plan - there is no disk to mount.

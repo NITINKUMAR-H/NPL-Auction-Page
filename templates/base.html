@@ -26,10 +26,13 @@
              {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
           <a role="menuitem" href="{{ url_for('auctions') }}"
              {% if request.endpoint == 'auctions' %}class="active" aria-current="page"{% endif %}>Auctions</a>
+          {% if branch_joined_room %}
+          {# Shown only after this department joins an auction room. #}
           <a role="menuitem" href="{{ url_for('players_pool') }}"
              {% if request.endpoint == 'players_pool' %}class="active" aria-current="page"{% endif %}>Players Pool</a>
           <a role="menuitem" href="{{ url_for('reports') }}"
              {% if request.endpoint == 'reports' %}class="active" aria-current="page"{% endif %}>Reports &amp; History</a>
+          {% endif %}
           <a role="menuitem" href="{{ url_for('my_squad') }}"
              {% if request.endpoint == 'my_squad' %}class="active" aria-current="page"{% endif %}>My Squad</a>
         </div>

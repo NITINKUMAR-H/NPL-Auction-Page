@@ -8,8 +8,14 @@ Database : SQLite (single file, created automatically)
 Run:  python app.py   then open http://127.0.0.1:5000
 See README.md for default logins and how to change fee / rules / purse.
 """
+import html as html_lib
+import json
 import os
 import re
+import smtplib
+import urllib.error
+import urllib.request
+from email.message import EmailMessage
 import secrets
 import sqlite3
 from functools import wraps
@@ -187,6 +193,108 @@ def init_db():
     db.close()
 
 
+
+# ------------------------------------------------- confirmation email
+def build_registration_email(player):
+    """Subject + plain text + simple navy/orange HTML for a new player."""
+    fee_label = {
+        "paid_pending_verification": "Paid - waiting for admin verification",
+        "verified": "Verified",
+        "rejected": "Rejected",
+    }.get(player.get("fee_status", "pending"),
+          "Pending - fee amount to be confirmed by admin")
+    subject = "Registration received - Nagarjuna Premier League"
+    text = (
+        f"Hello {player['name']},\n\n"
+        "Your registration for the Nagarjuna Premier League player auction "
+        "at Nagarjuna College of Engineering & Technology (NCET), "
+        "Devanahalli, Bengaluru has been received.\n\n"
+        f"Name: {player['name']}\nUSN: {player['usn']}\n"
+        f"Role: {player['role']}\nEntry fee status: {fee_label}\n\n"
+        "Next step: the admin will verify your entry fee payment. After "
+        "verification, you will enter the auction pool and departments "
+        "can bid for you in the live auction.\n\n"
+        "Nagarjuna Premier League - NCET\n")
+    e = html_lib.escape
+    html = (
+        '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;'
+        'border:1px solid #e2e8f0;border-top:6px solid #F6872A;'
+        'border-radius:12px;overflow:hidden">'
+        '<div style="background:#0E2455;color:#fff;padding:20px 24px">'
+        '<div style="font-size:20px;font-weight:bold">Nagarjuna '
+        '<span style="color:#F6872A">Premier League</span></div>'
+        '<div style="font-size:13px;opacity:.85">Nagarjuna College of '
+        'Engineering &amp; Technology, Devanahalli, Bengaluru</div></div>'
+        '<div style="padding:20px 24px;color:#1e293b">'
+        f"<p>Hello <b>{e(player['name'])}</b>,</p>"
+        "<p>Your registration for the player auction has been received.</p>"
+        '<table style="border-collapse:collapse;width:100%">'
+        f"<tr><td style='padding:6px 0;color:#64748b'>USN</td><td><b>{e(player['usn'])}</b></td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b'>Role</td><td><b>{e(player['role'])}</b></td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b'>Entry fee status</td><td><b>{e(fee_label)}</b></td></tr>"
+        "</table>"
+        "<p><b>Next step:</b> the admin will verify your entry fee payment. "
+        "After verification, you will enter the auction pool and departments "
+        "can bid for you in the live auction.</p>"
+        "</div></div>")
+    return subject, text, html
+
+
+def send_registration_confirmation(player):
+    """Email the player a registration confirmation. Never raises.
+
+    Render blocks outbound SMTP, so production uses the Brevo HTTPS API
+    (BREVO_API_KEY + MAIL_FROM / BREVO_SENDER_EMAIL, a verified sender).
+    Local dev can use SMTP_* env vars instead. With no email config the
+    send is skipped (returns False) and registration still succeeds.
+    Returns True only when the email was actually sent.
+    """
+    try:
+        subject, text, html = build_registration_email(player)
+        sender = (os.environ.get("MAIL_FROM")
+                  or os.environ.get("BREVO_SENDER_EMAIL", "")).strip()
+        sender_name = (os.environ.get("MAIL_FROM_NAME")
+                       or os.environ.get("BREVO_SENDER_NAME",
+                                         "Nagarjuna Premier League"))
+        api_key = os.environ.get("BREVO_API_KEY", "").strip()
+        if api_key and sender:
+            payload = json.dumps({
+                "sender": {"email": sender, "name": sender_name},
+                "to": [{"email": player["gmail"], "name": player["name"]}],
+                "subject": subject, "textContent": text, "htmlContent": html,
+            }).encode()
+            req = urllib.request.Request(
+                "https://api.brevo.com/v3/smtp/email", data=payload,
+                headers={"api-key": api_key, "Content-Type": "application/json",
+                         "Accept": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return 200 <= resp.status < 300
+        smtp_host = os.environ.get("SMTP_HOST", "").strip()
+        if smtp_host and sender:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = f"{sender_name} <{sender}>"
+            msg["To"] = player["gmail"]
+            msg.set_content(text)
+            msg.add_alternative(html, subtype="html")
+            port = int(os.environ.get("SMTP_PORT", "587"))
+            with smtplib.SMTP(smtp_host, port, timeout=15) as server:
+                if os.environ.get("SMTP_STARTTLS", "1") != "0":
+                    server.starttls()
+                if os.environ.get("SMTP_USER"):
+                    server.login(os.environ["SMTP_USER"],
+                                 os.environ.get("SMTP_PASSWORD", ""))
+                server.send_message(msg)
+            return True
+        app.logger.info("Confirmation email skipped (no BREVO_API_KEY/"
+                        "MAIL_FROM or SMTP config) for %s", player["gmail"])
+        return False
+    except Exception:  # email must never break registration
+        app.logger.exception("Confirmation email failed for %s",
+                             player.get("gmail", "?"))
+        return False
+
+
 # ---------------------------------------------------------------- helpers
 def current_user():
     uid = session.get("user_id")
@@ -246,7 +354,20 @@ def inject_globals():
     except sqlite3.Error:
         fee = {"fee_amount": "", "fee_amount_value": 0.0, "fee_amount_input": "",
                "fee_upi_id": "", "fee_instructions": ""}
-    return {"user": current_user(), "csrf_token": session["csrf_token"],
+    user = current_user()
+    # Department More menu: Players Pool + Reports & History appear only
+    # after the department has joined an auction room (registered as a
+    # bidding team). Once joined they stay visible (results/history).
+    branch_joined_room = False
+    if user and user["role"] == "branch":
+        try:
+            branch_joined_room = bool(get_db().execute(
+                "SELECT 1 FROM room_branches WHERE branch_id=? LIMIT 1",
+                (user["id"],)).fetchone())
+        except sqlite3.Error:
+            branch_joined_room = False
+    return {"user": user, "csrf_token": session["csrf_token"],
+            "branch_joined_room": branch_joined_room,
             "departments": DEPARTMENTS, **fee}
 
 
@@ -533,6 +654,20 @@ def register_player():
                        "be confirmed by the admin, so your fee status is pending. "
                        "You will enter the auction pool after fee verification.")
         db.commit()
+        # Confirmation email to the Gmail the player gave. Failure or
+        # missing email config never breaks the saved registration, and
+        # the message claims "email sent" only when it really was sent.
+        fee_status = ("paid_pending_verification"
+                      if fee["fee_amount_value"] > 0 else "pending")
+        try:
+            email_sent = send_registration_confirmation(
+                {"name": name, "usn": usn, "gmail": gmail, "role": role,
+                 "fee_status": fee_status})
+        except Exception:
+            app.logger.exception("Confirmation email error for %s", gmail)
+            email_sent = False
+        if email_sent:
+            message += f" A confirmation email has been sent to {gmail}."
         flash(message, "success")
         return redirect(url_for("register_player"))
     return render_template("register_player.html", roles=ROLES, form={})
