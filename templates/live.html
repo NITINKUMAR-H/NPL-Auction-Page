@@ -166,22 +166,7 @@
       {% if user.role == 'branch' %}
         {% if room.status == 'live' and cur %}
         <div class="bid-controls" id="bid-controls">
-          <p class="bid-controls-title">Quick bid</p>
-          <div class="quick-bid-row">
-            {% for inc in [50, 100, 200, 500] %}
-            {% set amount = (room.current_bid or cur.base_price) + inc %}
-            <form method="post" action="{{ url_for('place_bid', room_id=room.id) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="amount" value="{{ amount }}"
-                     data-quick-amount="{{ inc }}">
-              <button class="btn quick-bid-btn" type="submit" data-quick-btn="{{ inc }}"
-                      aria-label="Bid {{ amount }} points"
-                      {% if not can_bid or amount > my.purse_remaining %}disabled{% endif %}>
-                +{{ inc }}<small data-quick-label="{{ inc }}">{{ amount }} pts</small>
-              </button>
-            </form>
-            {% endfor %}
-          </div>
+          <p class="bid-controls-title">Place your bid</p>
           <form class="custom-bid" method="post"
                 action="{{ url_for('place_bid', room_id=room.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

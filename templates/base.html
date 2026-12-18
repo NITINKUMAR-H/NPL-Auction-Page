@@ -14,22 +14,49 @@
   <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
     <small>Bengaluru · Devanahalli · NAAC A+ · Est. 2001</small></a>
   <nav class="main">
-    <a href="{{ url_for('home') }}">Home</a>
-    <a href="{{ url_for('auctions') }}">Auctions</a>
-    <a href="{{ url_for('players_pool') }}">Players Pool</a>
-    <a href="{{ url_for('reports') }}">Reports &amp; History</a>
-    <a href="{{ url_for('register_player') }}">Register as Player</a>
-    {% if user and user.role == 'branch' %}<a href="{{ url_for('my_squad') }}">My Squad</a>{% endif %}
-    {% if user and user.role == 'admin' %}
-      <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
-      <a href="{{ url_for('admin_registered_players') }}">Registered Players</a>
-    {% endif %}
-    {% if user %}
+    {% if user and user.role == 'branch' %}
+      {# Department login: only More + branch pill + Logout stay visible.
+         Every other link lives inside the More dropdown. #}
+      <div class="more-menu">
+        <button class="btn btn-small more-btn" type="button" id="more-btn"
+                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown">
+          More <span class="more-caret" aria-hidden="true">▾</span></button>
+        <div class="more-dropdown" id="more-dropdown" role="menu" hidden>
+          <a role="menuitem" href="{{ url_for('home') }}"
+             {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
+          <a role="menuitem" href="{{ url_for('auctions') }}"
+             {% if request.endpoint == 'auctions' %}class="active" aria-current="page"{% endif %}>Auctions</a>
+          <a role="menuitem" href="{{ url_for('players_pool') }}"
+             {% if request.endpoint == 'players_pool' %}class="active" aria-current="page"{% endif %}>Players Pool</a>
+          <a role="menuitem" href="{{ url_for('reports') }}"
+             {% if request.endpoint == 'reports' %}class="active" aria-current="page"{% endif %}>Reports &amp; History</a>
+          <a role="menuitem" href="{{ url_for('register_player') }}"
+             {% if request.endpoint == 'register_player' %}class="active" aria-current="page"{% endif %}>Register as Player</a>
+          <a role="menuitem" href="{{ url_for('my_squad') }}"
+             {% if request.endpoint == 'my_squad' %}class="active" aria-current="page"{% endif %}>My Squad</a>
+        </div>
+      </div>
       <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-small" type="submit">Logout</button></form>
-    {% else %}<a href="{{ url_for('login') }}">Login</a>{% endif %}
+    {% else %}
+      <a href="{{ url_for('home') }}">Home</a>
+      <a href="{{ url_for('auctions') }}">Auctions</a>
+      <a href="{{ url_for('players_pool') }}">Players Pool</a>
+      <a href="{{ url_for('reports') }}">Reports &amp; History</a>
+      <a href="{{ url_for('register_player') }}">Register as Player</a>
+      {% if user and user.role == 'admin' %}
+        <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
+        <a href="{{ url_for('admin_registered_players') }}">Registered Players</a>
+      {% endif %}
+      {% if user %}
+        <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-small" type="submit">Logout</button></form>
+      {% else %}<a href="{{ url_for('login') }}">Login</a>{% endif %}
+    {% endif %}
   </nav>
 </div></header>
 <main class="{% block main_class %}{% endblock %}">
@@ -40,5 +67,25 @@
 </main>
 <footer class="site">Nagarjuna College of Engineering &amp; Technology, Devanahalli, Bengaluru ·
   <a href="mailto:info@ncet.co.in">info@ncet.co.in</a> · Nagarjuna Premier League</footer>
+<script>
+(function () {
+  var btn = document.getElementById('more-btn');
+  var menu = document.getElementById('more-dropdown');
+  if (!btn || !menu) return;
+  function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var open = menu.hidden;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', function (e) {
+    if (!menu.hidden && !menu.contains(e.target)) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); }
+  });
+})();
+</script>
 {% block scripts %}{% endblock %}
 </body></html>

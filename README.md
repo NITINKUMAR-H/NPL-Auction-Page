@@ -161,7 +161,10 @@ python app.py
 ```
 college-auction/
   app.py                  # Flask backend + SQLite schema + all routes
-  requirements.txt
+  requirements.txt        # Flask + gunicorn
+  render.yaml             # Render Blueprint (free web service)
+  Procfile                # fallback start command for Render/Heroku-style hosts
+  .python-version         # Python 3.12.7
   README.md
   templates/              # HTML pages (home, live, admin, register_player, ...)
   static/css/style.css    # LostLink-style navy / orange interface
@@ -174,17 +177,64 @@ college-auction/
   test_app.py             # smoke tests (python test_app.py)
 ```
 
-## Deployment note (Render / gunicorn)
+## Deploy on Render (live link)
+
+This repo is deploy-ready: `render.yaml` (Blueprint), `Procfile`,
+`.python-version` (Python 3.12.7) and gunicorn in `requirements.txt`.
+Production start command:
 
 ```bash
-gunicorn app:app --bind 0.0.0.0:$PORT
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 ```
 
-Set `SECRET_KEY`, `ADMIN_PASSWORD` and `BRANCH_PASSWORD` as environment
-variables. **Warning:** SQLite and uploaded photos live on disk — on Render
-(or similar) use a **persistent disk** mounted for `instance/`, otherwise the
-database and photos are lost on every restart/redeploy. For a big multi-college
-deployment, move to PostgreSQL + object storage later.
+### Option A — Blueprint (easiest, recommended)
+
+1. Go to **https://render.com** and sign in with **GitHub**
+   (account **NITINKUMAR-H**, the repo owner).
+2. Click **New + → Blueprint**.
+3. Connect/select the repository **NITINKUMAR-H/NPL-Auction-Page**
+   (branch `main`). Render reads `render.yaml` automatically.
+4. Render asks for `ADMIN_PASSWORD` and `BRANCH_PASSWORD` — type strong
+   passwords. These become the admin login password and every branch login
+   password. `SECRET_KEY` is generated for you.
+5. Click **Apply / Create** and wait for the deploy to finish (a few minutes).
+6. Open the live link Render shows, like
+   `https://nagarjuna-premier-league.onrender.com`
+   (Render may add a suffix if the name is taken).
+
+### Option B — Manual Web Service
+
+1. **New + → Web Service** → connect **NITINKUMAR-H/NPL-Auction-Page**, branch `main`.
+2. Runtime: **Python 3**. Plan: **Free**.
+3. Build Command: `pip install -r requirements.txt`
+4. Start Command:
+   `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`
+5. Environment variables: `PYTHON_VERSION=3.12.7`, `SECRET_KEY=` a long random
+   value, `ADMIN_PASSWORD=` and `BRANCH_PASSWORD=` strong passwords.
+6. **Create Web Service** and wait for the deploy.
+
+### After the first deploy
+
+1. Open the live link → **Login** as `admin` with the `ADMIN_PASSWORD` you set
+   (if you did not set one, the default is `admin` / `admin123` and branches
+   use `branch123` — **change these before real use** by setting the env vars
+   above and redeploying with a fresh database).
+2. **Admin Dashboard → Registration Fee:** set the entry fee amount, college
+   UPI ID and payment instructions before registrations open.
+3. Set the official auction **rules** text when creating the room.
+4. Every future `git push` to `main` auto-deploys on Render.
+
+> **Warning — free plan data resets:** Render's **free** plan has **no
+> persistent disk**, so the SQLite database and uploaded player photos are
+> **ephemeral**: they are lost on every restart/redeploy, and the free
+> service sleeps when idle (first open after sleep takes ~a minute).
+> Free is fine for testing and showing the link. **For the real auction day,
+> do not rely on the free plan** — upgrade the service to a paid plan, add a
+> **Persistent Disk** mounted at `/var/data`, and set env var
+> `DATA_DIR=/var/data` so registrations, payments and results survive
+> restarts. (The app also honours `DATABASE_PATH` / `UPLOAD_DIR` /
+> `INSTANCE_DIR` if you need custom paths.) For a big multi-college
+> deployment, move to PostgreSQL + object storage later.
 
 ## Still open (not invented in code)
 

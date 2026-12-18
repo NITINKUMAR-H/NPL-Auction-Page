@@ -22,8 +22,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-INSTANCE_DIR = os.environ.get("INSTANCE_DIR", os.path.join(BASE_DIR, "instance"))
-UPLOAD_DIR = os.path.join(INSTANCE_DIR, "uploads")
+# DATA_DIR / INSTANCE_DIR point at the writable data folder. On Render with a
+# persistent disk, set DATA_DIR to the disk mount path (e.g. /var/data) so the
+# SQLite database and uploaded photos survive restarts. On Render's free plan
+# there is no persistent disk, so this folder is ephemeral (see README).
+INSTANCE_DIR = (os.environ.get("INSTANCE_DIR") or os.environ.get("DATA_DIR")
+                or os.path.join(BASE_DIR, "instance"))
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join(INSTANCE_DIR, "uploads"))
 DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(INSTANCE_DIR, "college_auction.db"))
 
 DEPARTMENTS = [
@@ -143,6 +148,7 @@ CREATE TABLE IF NOT EXISTS bids (
 
 def init_db():
     os.makedirs(UPLOAD_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.executescript(SCHEMA)
     # Safe migration for databases created before applicant fee payment:
@@ -1122,5 +1128,9 @@ def handle_error(err):
 init_db()
 
 if __name__ == "__main__":
+    # Local run: http://127.0.0.1:5000. On Render (PORT is set by the
+    # platform) bind 0.0.0.0:$PORT. Production uses gunicorn (see render.yaml);
+    # debug stays off unless FLASK_DEBUG=1 is set explicitly for local work.
     port = int(os.environ.get("PORT", "5000"))
-    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG") == "1")
+    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    app.run(host=host, port=port, debug=os.environ.get("FLASK_DEBUG") == "1")

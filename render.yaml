@@ -1,0 +1,36 @@
+# Render Blueprint for Nagarjuna Premier League (NCET Auction Website)
+# Deploy: render.com -> New -> Blueprint -> select GitHub repo
+# NITINKUMAR-H/NPL-Auction-Page (branch: main). Render reads this file.
+#
+# IMPORTANT - data on the free plan: Render's FREE plan has no persistent
+# disk, so the SQLite database and uploaded player photos are EPHEMERAL.
+# They reset on every restart/redeploy (and free services sleep when idle).
+# That is fine for testing the live link. For the real auction, upgrade the
+# service to a paid plan, add a Persistent Disk mounted at /var/data, and set
+# DATA_DIR=/var/data (the app then keeps its database + uploads there).
+services:
+  - type: web
+    name: nagarjuna-premier-league
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: SECRET_KEY
+        generateValue: true
+      # Render will ask for these two when creating the service.
+      # Set strong passwords - they become the admin / branch logins.
+      # If you leave them unset, defaults are admin123 / branch123
+      # (change them before real use - see README).
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: BRANCH_PASSWORD
+        sync: false
+      # DATA_DIR is only for a paid persistent disk (mount path /var/data).
+      # Do not set it on the free plan - there is no disk to mount.

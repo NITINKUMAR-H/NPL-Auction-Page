@@ -135,27 +135,14 @@
         }).join("")
       : '<li class="auction-empty">No bids placed yet</li>');
 
-    // Bid controls: quick amounts, disabled states, reason line.
+    // Bid controls: disabled states and reason line.
     var controls = document.getElementById("bid-controls");
     if (controls && d.current && mine) {
-      var base = d.current_bid || d.current.base_price;
       var nextMin = d.current_bid ? d.current_bid + 50 : d.current.base_price;
       var iLead = d.leading_branch === myBranch;
       var squadFull = mine.squad >= Number(teamMax);
       var purseLow = nextMin > mine.purse_remaining;
       var canBid = d.status === "live" && !iLead && !squadFull && !purseLow;
-      [50, 100, 200, 500].forEach(function (inc) {
-        var amount = base + inc;
-        var input = controls.querySelector('[data-quick-amount="' + inc + '"]');
-        var btn = controls.querySelector('[data-quick-btn="' + inc + '"]');
-        var label = controls.querySelector('[data-quick-label="' + inc + '"]');
-        if (input) input.value = amount;
-        if (label) label.textContent = amount + " pts";
-        if (btn) {
-          btn.disabled = !canBid || amount > mine.purse_remaining;
-          btn.setAttribute("aria-label", "Bid " + amount + " points");
-        }
-      });
       var amountInput = document.getElementById("amount");
       var bidBtn = document.getElementById("bid-btn");
       if (amountInput) {

@@ -151,11 +151,23 @@ check("admin cannot bid (403)", r.status_code == 403)
 r = c.get(f"/rooms/{room_id}/live")
 check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
+check("admin header unchanged: admin links visible, no More menu",
+      b"Admin Dashboard" in r.data and b"Registered Players" in r.data
+      and b'id="more-btn"' not in r.data)
+r = b.get("/")
+_nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+_dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
+check("department header: only More + pill + Logout visible, links in More dropdown",
+      b'id="more-btn"' in _nav and b"Logout" in _nav and b"user-pill" in _nav
+      and all(x in _dropdown for x in
+              [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
+               b"Register as Player", b"My Squad"])
+      and _nav.index(b"My Squad") > _nav.index(b'id="more-dropdown"'))
 r = b.get(f"/rooms/{room_id}/live")
-check("live auction room design: stage, live badge, quick bid, tabs, teams",
+check("live auction room design: stage, live badge, no quick bid, tabs, teams",
       b"auction-stage" in r.data and b"live-badge" in r.data
-      and b"Now on the block" in r.data and b"Quick bid" in r.data
-      and b"+50" in r.data and b"PLACE BID" in r.data
+      and b"Now on the block" in r.data and b"Quick bid" not in r.data
+      and b"quick-bid" not in r.data and b"PLACE BID" in r.data
       and b"Bid History" in r.data and b"teams-strip" in r.data
       and b"Upcoming" in r.data and b"Sold" in r.data and b"Unsold" in r.data)
 

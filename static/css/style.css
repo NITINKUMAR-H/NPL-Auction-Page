@@ -27,6 +27,20 @@ nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
 nav.main form{display:inline;margin:0}
 nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
+/* Department "More" dropdown: branch header shows only More + pill + Logout */
+.more-menu{position:relative}
+.more-btn{gap:6px}
+.more-caret{font-size:12px;line-height:1}
+.more-dropdown{position:absolute;right:0;top:calc(100% + 10px);z-index:60;min-width:230px;
+ background:#fff;border:1px solid var(--line);border-top:4px solid var(--orange);
+ border-radius:12px;box-shadow:0 18px 40px rgba(14,36,85,.35);padding:8px}
+.more-dropdown[hidden]{display:none}
+nav.main .more-dropdown a{display:flex;align-items:center;min-height:44px;padding:10px 14px;
+ border-radius:8px;color:var(--navy);font-size:.95rem;font-weight:700;text-decoration:none}
+nav.main .more-dropdown a:hover{background:#fff7ed;color:var(--orange-hover)}
+nav.main .more-dropdown a.active{background:var(--navy);color:#fff}
+nav.main .more-dropdown a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+@media(max-width:480px){.more-dropdown{right:auto;left:0;min-width:min(230px,86vw)}}
 main{flex:1 0 auto;width:100%;max-width:var(--container);margin:0 auto;padding:16px}
 footer.site{background:var(--navy);color:#fff;text-align:center;font-size:13px;padding:16px;margin-top:auto}
 footer.site a{color:var(--orange)}
@@ -454,14 +468,6 @@ main.auction-main .flash{max-width:1320px}
  border:1px solid var(--line);border-radius:16px;padding:16px}
 .bid-controls-title{font-weight:800;color:var(--navy);margin:0 0 10px;
  letter-spacing:.6px;text-transform:uppercase;font-size:12.5px}
-.quick-bid-row{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
-.quick-bid-row form{margin:0}
-.quick-bid-btn{width:100%;min-height:56px;flex-direction:column;gap:0;padding:8px 4px;
- border-radius:12px;font-size:17px;line-height:1.2;background:#fff}
-.quick-bid-btn small{display:block;font-size:12px;color:var(--muted);font-weight:700}
-.quick-bid-btn:not(:disabled):hover{background:#fff7ed;border-color:var(--orange);
- color:var(--orange-hover);transform:translateY(-2px)}
-.quick-bid-btn{transition:transform .15s ease,background .15s ease}
 .custom-bid{text-align:left;margin-top:14px}
 .custom-bid label{margin-top:0}
 .custom-bid-row{display:flex;gap:10px}
@@ -505,7 +511,6 @@ main.auction-main .flash{max-width:1320px}
  .auction-stat{flex:1;min-width:calc(50% - 6px)}
  .auction-stage{padding:20px 14px 18px}
  .stage-photo{width:140px;height:140px}
- .quick-bid-row{grid-template-columns:repeat(2,1fr)}
  .custom-bid-row{flex-direction:column}
  .bid-btn{flex:none;width:100%}
  .bid-controls{position:sticky;bottom:10px;z-index:5;background:#fff;
