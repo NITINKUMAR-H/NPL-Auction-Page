@@ -1,7 +1,8 @@
 <!doctype html>
 {# SEPARATE player Register webpage — its own standalone page/template.
    Backend-linked to the admin area: registrations appear in
-   Admin -> Registered Players. #}
+   Admin -> Registered Players. Unique design (different from login):
+   full-width campus banner + wide two-column player card with steps. #}
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,64 +18,158 @@
     <small>Nagarjuna Premier League · Player Registration · NAAC A+ · Est. 2001</small></a>
 </div></header>
 <main class="register-main">
-  {% for category, message in get_flashed_messages(with_categories=true) %}
-    <div class="flash {{ category }}">{{ message }}</div>
-  {% endfor %}
-  <h1>Register for the Nagarjuna Premier League Auction</h1>
-  {% if fee_amount_value > 0 %}
-  <p class="muted">Registration fee: <strong>{{ fee_amount }}</strong>.
-    <strong>You must pay the fee yourself while registering.</strong>
-    Pay by UPI, then enter the transaction / reference ID (UTR) below.
-    Registration is not complete without payment.</p>
-  {% else %}
-  <p class="muted">Registration fee:
-    <strong>amount to be confirmed by admin</strong>.
-    You can register now; your fee status will stay pending until the
-    admin confirms the fee and verifies your payment.</p>
-  {% endif %}
-  <div class="card">
-  <form method="post" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="name">Full name</label>
-    <input id="name" name="name" required value="{{ form.get('name','') }}">
-    <label for="usn">USN</label>
-    <input id="usn" name="usn" required value="{{ form.get('usn','') }}" placeholder="e.g. 1NC24CS146">
-    <label for="gmail">Gmail</label>
-    <input id="gmail" name="gmail" type="email" required value="{{ form.get('gmail','') }}"
-           placeholder="you@gmail.com">
-    <label for="role">Role</label>
-    <select id="role" name="role">
-      {% for r in roles %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
-    </select>
-    <label for="photo">Photo (PNG/JPG/WEBP/GIF, max 2 MB)</label>
-    <input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
-    {% if fee_amount_value > 0 %}
-    <section class="payment-box" aria-label="Registration fee payment">
-      <h2>Pay registration fee: {{ fee_amount }}</h2>
-      {% if fee_upi_id %}
-      <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
-      <p class="upi-id">{{ fee_upi_id }}</p>
-      {% else %}
-      <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
-      {% endif %}
-      {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
-      <label for="fee_txn_ref">Payment transaction / reference ID (UTR)</label>
-      <input id="fee_txn_ref" name="fee_txn_ref" required
-             value="{{ form.get('fee_txn_ref','') }}"
-             placeholder="Enter UTR / transaction reference ID" autocomplete="off">
-      <label class="check-row" for="fee_confirmed">
-        <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
-               {% if form.get('fee_confirmed') %}checked{% endif %}>
-        <span>I have paid {{ fee_amount }}</span>
-      </label>
-      <p class="muted">After you submit, the admin verifies your payment.
-        You enter the auction pool only after verification.</p>
+  <section class="register-banner" aria-label="Nagarjuna Premier League player registration">
+    <div class="register-banner-content">
+      <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
+      <h1 class="register-banner-headline">Nagarjuna <span class="grad-text">Premier League</span></h1>
+      <p class="register-banner-sub">Player Registration — register, pay the fee yourself, and enter the auction pool after admin verification.</p>
+    </div>
+  </section>
+  <div class="register-wrap">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="flash {{ category }}">{{ message }}</div>
+    {% endfor %}
+    <section class="player-card" aria-label="Player registration form">
+      <aside class="player-card-side">
+        <span class="player-card-logo" aria-hidden="true">NCET</span>
+        <h2>Join the Auction</h2>
+        <p class="player-card-intro">Three simple steps and you are in the player pool.</p>
+        <ol class="register-steps">
+          <li><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail and your playing role.</small></span></li>
+          <li><span class="step-num">2</span><span><strong>Your Photo</strong><small>Upload a clear photo for your player card.</small></span></li>
+          <li><span class="step-num">3</span><span><strong>Pay the Fee</strong><small>Applicant pays the fee while registering. Admin verifies it.</small></span></li>
+        </ol>
+        <div class="player-card-fee">
+          {% if fee_amount_value > 0 %}
+          <span>Registration Fee</span>
+          <strong>{{ fee_amount }}</strong>
+          <small>Pay by UPI during registration and enter the transaction ID.</small>
+          {% else %}
+          <span>Registration Fee</span>
+          <strong class="fee-tbc">To be confirmed</strong>
+          <small>amount to be confirmed by admin. Register now; fee status stays pending.</small>
+          {% endif %}
+        </div>
+      </aside>
+      <div class="player-card-form">
+        <h2>Player Registration</h2>
+        <p class="muted register-intro">Fill your details to register for the auction.</p>
+        {% if fee_amount_value > 0 %}
+        <p class="fee-notice"><strong>You must pay the fee yourself while registering.</strong>
+          Pay by UPI, then enter the transaction / reference ID (UTR) below.
+          Registration is not complete without payment.</p>
+        {% else %}
+        <p class="fee-notice">Registration fee:
+          <strong>amount to be confirmed by admin</strong>.
+          You can register now; your fee status will stay pending until the
+          admin confirms the fee and verifies your payment.</p>
+        {% endif %}
+        <form method="post" enctype="multipart/form-data" class="register-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <p class="form-step"><span>1</span> Your Details</p>
+          <label for="name">Full name</label>
+          <div class="field-wrap">
+            <span class="field-icon" aria-hidden="true">&#128100;</span>
+            <input id="name" name="name" required autocomplete="name"
+                   value="{{ form.get('name','') }}" placeholder="Enter full name">
+          </div>
+          <div class="register-row">
+            <div>
+              <label for="usn">USN</label>
+              <div class="field-wrap">
+                <span class="field-icon" aria-hidden="true">&#129706;</span>
+                <input id="usn" name="usn" required autocomplete="off"
+                       value="{{ form.get('usn','') }}" placeholder="Enter USN">
+              </div>
+            </div>
+            <div>
+              <label for="role">Role</label>
+              <div class="field-wrap">
+                <span class="field-icon" aria-hidden="true">&#127951;</span>
+                <select id="role" name="role">
+                  {% for r in roles %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+          <label for="gmail">Gmail</label>
+          <div class="field-wrap">
+            <span class="field-icon" aria-hidden="true">&#9993;</span>
+            <input id="gmail" name="gmail" type="email" required autocomplete="email"
+                   value="{{ form.get('gmail','') }}" placeholder="Enter Gmail">
+          </div>
+          <p class="form-step"><span>2</span> Your Photo</p>
+          <label class="upload-box" for="photo">
+            <img class="upload-preview" id="photoPreview" alt="" hidden>
+            <span class="upload-icon" aria-hidden="true">&#128247;</span>
+            <span class="upload-text">
+              <strong id="photoLabel">Choose photo</strong>
+              <small id="photoName">PNG / JPG / WEBP / GIF, max 2 MB</small>
+            </span>
+            <span class="upload-btn" aria-hidden="true">Browse</span>
+          </label>
+          <input class="upload-input" id="photo" name="photo" type="file"
+                 accept="image/png,image/jpeg,image/webp,image/gif">
+          {% if fee_amount_value > 0 %}
+          <p class="form-step"><span>3</span> Pay the Fee</p>
+          <section class="payment-box" aria-label="Registration fee payment">
+            <h3>Pay registration fee: {{ fee_amount }}</h3>
+            {% if fee_upi_id %}
+            <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
+            <p class="upi-id">{{ fee_upi_id }}</p>
+            {% else %}
+            <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
+            {% endif %}
+            {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
+            <label for="fee_txn_ref">Payment transaction / reference ID (UTR)</label>
+            <div class="field-wrap">
+              <span class="field-icon" aria-hidden="true">&#129534;</span>
+              <input id="fee_txn_ref" name="fee_txn_ref" required
+                     value="{{ form.get('fee_txn_ref','') }}"
+                     placeholder="Enter UTR / transaction reference ID" autocomplete="off">
+            </div>
+            <label class="check-row" for="fee_confirmed">
+              <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
+                     {% if form.get('fee_confirmed') %}checked{% endif %}>
+              <span>I have paid {{ fee_amount }}</span>
+            </label>
+            <p class="muted">After you submit, the admin verifies your payment.
+              You enter the auction pool only after verification.</p>
+          </section>
+          {% endif %}
+          <button class="btn btn-primary register-submit" type="submit">Register</button>
+        </form>
+        <div class="login-divider"><span>Already registered?</span></div>
+        <a class="btn register-back" href="{{ url_for('home') }}">Back to Auction Home</a>
+      </div>
     </section>
-    {% endif %}
-    <p><button class="btn btn-primary" type="submit">Register</button></p>
-  </form></div>
-  <p><a href="{{ url_for('home') }}">← Back to the auction home page</a></p>
+  </div>
 </main>
 <footer class="site">Nagarjuna College of Engineering &amp; Technology, Devanahalli, Bengaluru ·
-  info@ncet.co.in</footer>
+  <a href="mailto:info@ncet.co.in">info@ncet.co.in</a> · Nagarjuna Premier League</footer>
+<script>
+(function () {
+  var input = document.getElementById('photo');
+  var preview = document.getElementById('photoPreview');
+  var label = document.getElementById('photoLabel');
+  var name = document.getElementById('photoName');
+  if (!input || !preview || !label || !name) return;
+  input.addEventListener('change', function () {
+    var file = input.files && input.files[0];
+    if (!file) {
+      preview.hidden = true;
+      preview.removeAttribute('src');
+      label.textContent = 'Choose photo';
+      name.textContent = 'PNG / JPG / WEBP / GIF, max 2 MB';
+      return;
+    }
+    label.textContent = 'Photo selected';
+    name.textContent = file.name;
+    if (window.URL && URL.createObjectURL) {
+      preview.src = URL.createObjectURL(file);
+      preview.hidden = false;
+    }
+  });
+})();
+</script>
 </body></html>

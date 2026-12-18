@@ -65,6 +65,13 @@ check("reports page 200", c.get("/reports").status_code == 200)
 r = c.get("/register-player")
 check("register page shows fee amount to be confirmed",
       b"amount to be confirmed" in r.data)
+check("register unique design: campus banner, player card, steps, photo upload",
+      b"register-banner" in r.data and b"player-card" in r.data
+      and b"register-steps" in r.data and b"Join the Auction" in r.data
+      and b"Enter full name" in r.data and b"Enter USN" in r.data
+      and b"Enter Gmail" in r.data and b"upload-box" in r.data
+      and b"photoPreview" in r.data
+      and b"e.g. 1NC24CS146" not in r.data and b"you@gmail.com" not in r.data)
 for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24CS002"),
                                  ("Test Three", "1NC24CS003")], start=1):
     data = {"name": name, "usn": usn, "gmail": f"test{i}@gmail.com", "role": "Batsman",
