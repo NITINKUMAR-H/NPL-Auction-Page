@@ -192,12 +192,15 @@ main.login-main .flash{margin:14px auto 0;width:min(560px,calc(100% - 32px))}
 .field-wrap .field-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:16px;opacity:.75;pointer-events:none}
 .field-wrap input{padding-left:42px;min-height:50px;border-radius:10px;background:#fbfdff}
 .field-wrap input:focus{outline:3px solid rgba(246,135,42,.35);border-color:var(--orange)}
-#password{padding-right:76px}
-.password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);min-height:36px;padding:6px 11px;border:0;border-radius:8px;background:#fff7ed;color:var(--orange-hover);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
-.password-toggle:hover{background:#ffedd5}
+#password{padding-right:54px}
+.password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#64748b;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s ease,color .15s ease}
+.password-toggle:hover{background:#eef2fa;color:var(--navy)}
+.password-toggle:focus-visible{outline:3px solid rgba(246,135,42,.45);outline-offset:1px;color:var(--navy)}
+.password-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.password-toggle .icon-eye-off{display:none}
+.password-toggle.is-visible .icon-eye{display:none}
+.password-toggle.is-visible .icon-eye-off{display:block}
 .login-submit{width:100%;min-height:52px;margin-top:18px;border-radius:10px;font-size:1.02rem}
-.login-hints{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px;color:var(--muted);font-size:12.5px}
-.login-hints code{background:#eef2fa;color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-family:inherit;font-weight:700}
 .login-divider{display:flex;align-items:center;gap:12px;margin:17px 0 12px;color:var(--muted);font-size:13px;font-weight:600}
 .login-divider::before,.login-divider::after{content:"";flex:1;border-top:1px solid var(--line)}
 .login-register{width:100%;min-height:50px;border-radius:10px}

@@ -53,6 +53,10 @@ check("login page redesigned + no motto", r.status_code == 200
       and b"Nagarjuna" in r.data and b"Premier League" in r.data
       and b"Welcome back" in r.data and b"passwordToggle" in r.data
       and b"Innovate. Ignite. Inspire." not in r.data)
+check("login clean: no examples, eye show/hide design", b"Examples:" not in r.data
+      and b"e.g. cse" not in r.data and b"Enter username" in r.data
+      and b"Enter password" in r.data and b'aria-label="Show password"' in r.data
+      and b"icon-eye" in r.data and b"icon-eye-off" in r.data)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
