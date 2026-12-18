@@ -30,8 +30,6 @@
              {% if request.endpoint == 'players_pool' %}class="active" aria-current="page"{% endif %}>Players Pool</a>
           <a role="menuitem" href="{{ url_for('reports') }}"
              {% if request.endpoint == 'reports' %}class="active" aria-current="page"{% endif %}>Reports &amp; History</a>
-          <a role="menuitem" href="{{ url_for('register_player') }}"
-             {% if request.endpoint == 'register_player' %}class="active" aria-current="page"{% endif %}>Register as Player</a>
           <a role="menuitem" href="{{ url_for('my_squad') }}"
              {% if request.endpoint == 'my_squad' %}class="active" aria-current="page"{% endif %}>My Squad</a>
         </div>

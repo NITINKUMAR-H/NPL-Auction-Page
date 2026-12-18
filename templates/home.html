@@ -10,8 +10,14 @@
   <p class="hero-sub">NCET's official player auction — departments bid live for players
      at Nagarjuna College of Engineering &amp; Technology, Bengaluru.</p>
   <div class="hero-cta">
+    {% if user and user.role == 'branch' %}
+    {# Departments only bid — they never register as players. #}
+    <a class="btn btn-primary" href="{{ url_for('auctions') }}">Go to Auctions to Bid</a>
+    <a class="btn btn-dark" href="{{ url_for('players_pool') }}">View Players Pool</a>
+    {% else %}
     <a class="btn btn-primary" href="{{ url_for('register_player') }}">Register for Auction</a>
     <a class="btn btn-dark" href="{{ url_for('auctions') }}">View Live Auction</a>
+    {% endif %}
   </div>
   <div class="hero-stats">
     <div class="stat-card"><b>{{ stats.departments }}</b><span>DEPARTMENTS</span></div>

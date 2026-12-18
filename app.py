@@ -446,7 +446,22 @@ def register_player():
     waits for admin verification; only verified players enter the pool.
     If no fee is set yet, registration is saved as fee-pending.
     Backend-linked to Admin -> Registered Players.
+
+    Only students/guests (logged out) register as players. Department
+    accounts can never register as players — they only bid. The admin
+    watches only and cannot register as a player either.
     """
+    user = current_user()
+    if user:
+        if user["role"] == "branch":
+            flash("Department accounts cannot register as players. "
+                  "Departments can only bid. Logout to register as a player.",
+                  "error")
+        else:
+            flash("Admin accounts cannot register as players. "
+                  "Admin watches only. Logout to register as a player.",
+                  "error")
+        return redirect(url_for("auctions"))
     db = get_db()
     fee = fee_settings(db)
     if request.method == "POST":

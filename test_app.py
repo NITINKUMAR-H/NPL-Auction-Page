@@ -161,8 +161,30 @@ check("department header: only More + pill + Logout visible, links in More dropd
       b'id="more-btn"' in _nav and b"Logout" in _nav and b"user-pill" in _nav
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
-               b"Register as Player", b"My Squad"])
+               b"My Squad"])
+      and b"Register as Player" not in _nav
       and _nav.index(b"My Squad") > _nav.index(b'id="more-dropdown"'))
+# Departments can never register as players — bidding only
+r = b.get("/register-player", follow_redirects=True)
+check("branch GET register blocked with bidding-only message",
+      b"Department accounts cannot register as players" in r.data
+      and b"Departments can only bid" in r.data
+      and b"Join the Auction" not in r.data)
+r = post(b, "/register-player",
+         {"name": "Dept Fake", "usn": "1NC24CS099", "gmail": "deptfake@gmail.com",
+          "role": "Batsman"})
+check("branch POST register blocked, no player created",
+      b"Department accounts cannot register as players" in r.data
+      and b"Dept Fake" not in c.get("/admin/registered-players").data
+      and b"Total registered: 3" in c.get("/admin/registered-players").data)
+r = b.get("/")
+check("branch home has bidding CTA, no register CTA",
+      b"Go to Auctions to Bid" in r.data and b"Register for Auction" not in r.data
+      and b"Register as Player" not in r.data)
+r = c.get("/register-player", follow_redirects=True)
+check("admin GET register blocked (watches only)",
+      b"Admin accounts cannot register as players" in r.data
+      and b"Join the Auction" not in r.data)
 r = b.get(f"/rooms/{room_id}/live")
 check("live auction room design: stage, live badge, no quick bid, tabs, teams",
       b"auction-stage" in r.data and b"live-badge" in r.data
@@ -232,18 +254,19 @@ r = post(c, "/admin/settings/fee",
           "fee_instructions": "Write your USN in the UPI payment note"})
 check("admin sets fee amount + college UPI ID",
       b"Registration fee and UPI payment settings saved" in r.data)
-r = c.get("/register-player")
-check("register page shows fee, UPI ID and transaction field",
+guest = auction.app.test_client()
+r = guest.get("/register-player")
+check("guest register page shows fee, UPI ID and transaction field",
       "₹200".encode() in r.data and b"testcollege@okbank" in r.data
       and b"transaction / reference ID (UTR)" in r.data
       and b"I have paid" in r.data)
-r = post(c, "/register-player",
+r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
           "role": "Bowler"})
 check("registration without payment is rejected",
       b"not complete without payment" in r.data
       and b"Total registered: 4" not in c.get("/admin/registered-players").data)
-r = post(c, "/register-player",
+r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
           "role": "Bowler", "fee_txn_ref": "UTR123456789", "fee_confirmed": "yes"})
 check("applicant pays during registration -> pending verification",
@@ -270,7 +293,7 @@ check("verified player enters the pool", b"Test Four" in r.data)
 r = c.get("/")
 check("home count includes newly verified player",
       b"<b>4</b><span>REGISTERED PLAYERS</span>" in r.data)
-post(c, "/register-player",
+post(guest, "/register-player",
      {"name": "Test Five", "usn": "1NC24CS005", "gmail": "test5@gmail.com",
       "role": "Batsman", "fee_txn_ref": "UTR987654321", "fee_confirmed": "yes"})
 r = post(c, "/admin/players/5/fee/reject")
@@ -344,8 +367,8 @@ check("uploaded photos deleted with players",
       os.listdir(os.path.join(_tmp, "uploads")) == [])
 r = c.get("/auctions")
 check("rooms survive delete all", b"Test Auction" in r.data)
-r = c.get("/register-player")
-check("fee/UPI settings survive delete all",
+r = guest.get("/register-player")
+check("fee/UPI settings survive delete all (guest view)",
       "₹200".encode() in r.data and b"testcollege@okbank" in r.data)
 fresh = auction.app.test_client()
 r = login(fresh, "cse", "branch123")

@@ -91,6 +91,10 @@ SECRET_KEY="a-long-random-secret" python app.py
    first, then create the room.
    There is no create button anywhere else.
 5. **Branches join** the room from the Auctions page with their department login.
+   Department accounts can never register as players — they only bid.
+   Students register as players on `/register-player` while logged out;
+   a logged-in department (or admin) opening that page is redirected
+   with a message and no registration is saved.
 6. **Admin starts the auction → rules are shown first.** Every branch must read
    and accept the rules before entering. Admin then clicks **Open Bidding**.
    Rules text is admin-editable per room; the default placeholder is

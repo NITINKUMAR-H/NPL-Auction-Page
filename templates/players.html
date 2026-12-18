@@ -18,5 +18,6 @@
 {% else %}{{ p.base_price }}{% endif %}</td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">No fee-verified players yet.
-  <a href="{{ url_for('register_player') }}">Register as a player</a>.</p>{% endif %}
+  {% if user and user.role == 'branch' %}Department accounts can only bid on players — students register as players while logged out.
+  {% else %}<a href="{{ url_for('register_player') }}">Register as a player</a>.{% endif %}</p>{% endif %}
 {% endblock %}
