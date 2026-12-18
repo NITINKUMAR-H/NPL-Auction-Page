@@ -41,22 +41,40 @@
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-small" type="submit">Logout</button></form>
+    {% elif user and user.role == 'admin' %}
+      {# Admin login: only More + Admin pill + Logout stay visible.
+         Every other link lives inside the More dropdown. No Register as
+         Player — admin watches only and cannot register as a player. #}
+      <div class="more-menu">
+        <button class="btn btn-small more-btn" type="button" id="more-btn"
+                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown">
+          More <span class="more-caret" aria-hidden="true">▾</span></button>
+        <div class="more-dropdown" id="more-dropdown" role="menu" hidden>
+          <a role="menuitem" href="{{ url_for('home') }}"
+             {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
+          <a role="menuitem" href="{{ url_for('auctions') }}"
+             {% if request.endpoint == 'auctions' %}class="active" aria-current="page"{% endif %}>Auctions</a>
+          <a role="menuitem" href="{{ url_for('players_pool') }}"
+             {% if request.endpoint == 'players_pool' %}class="active" aria-current="page"{% endif %}>Players Pool</a>
+          <a role="menuitem" href="{{ url_for('reports') }}"
+             {% if request.endpoint == 'reports' %}class="active" aria-current="page"{% endif %}>Reports &amp; History</a>
+          <a role="menuitem" href="{{ url_for('admin_dashboard') }}"
+             {% if request.endpoint == 'admin_dashboard' %}class="active" aria-current="page"{% endif %}>Admin Dashboard</a>
+          <a role="menuitem" href="{{ url_for('admin_registered_players') }}"
+             {% if request.endpoint == 'admin_registered_players' %}class="active" aria-current="page"{% endif %}>Registered Players</a>
+        </div>
+      </div>
+      <span class="user-pill">{{ user.display_name or 'Admin' }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-small" type="submit">Logout</button></form>
     {% else %}
       <a href="{{ url_for('home') }}">Home</a>
       <a href="{{ url_for('auctions') }}">Auctions</a>
       <a href="{{ url_for('players_pool') }}">Players Pool</a>
       <a href="{{ url_for('reports') }}">Reports &amp; History</a>
       <a href="{{ url_for('register_player') }}">Register as Player</a>
-      {% if user and user.role == 'admin' %}
-        <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
-        <a href="{{ url_for('admin_registered_players') }}">Registered Players</a>
-      {% endif %}
-      {% if user %}
-        <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
-        <form method="post" action="{{ url_for('logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn btn-small" type="submit">Logout</button></form>
-      {% else %}<a href="{{ url_for('login') }}">Login</a>{% endif %}
+      <a href="{{ url_for('login') }}">Login</a>
     {% endif %}
   </nav>
 </div></header>

@@ -61,6 +61,10 @@ check("header brand fixed to left, nav right (full-width header)",
       b"header.site .wrap{max-width:none;width:100%;margin:0" in
       c.get("/static/css/style.css").data
       and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
+_guest_nav = c.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+check("guest header: Register as Player + Login visible, no More menu",
+      b"Register as Player" in _guest_nav and b"Login" in _guest_nav
+      and b'id="more-btn"' not in _guest_nav)
 check("auctions page 200", c.get("/auctions").status_code == 200)
 check("players pool 200", c.get("/players").status_code == 200)
 check("reports page 200", c.get("/reports").status_code == 200)
@@ -162,9 +166,17 @@ check("admin cannot bid (403)", r.status_code == 403)
 r = c.get(f"/rooms/{room_id}/live")
 check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
-check("admin header unchanged: admin links visible, no More menu",
-      b"Admin Dashboard" in r.data and b"Registered Players" in r.data
-      and b'id="more-btn"' not in r.data)
+_nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+_dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
+check("admin header: only More + Admin pill + Logout, links in More, no Register",
+      b'id="more-btn"' in _nav and b"More" in _nav
+      and b'class="user-pill">Admin</span>' in _nav and b"Logout" in _nav
+      and all(x in _dropdown for x in
+              [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
+               b"Admin Dashboard", b"Registered Players"])
+      and b"Register as Player" not in _nav
+      and _nav.index(b"Admin Dashboard") > _nav.index(b'id="more-dropdown"')
+      and _nav.index(b"Logout") > _nav.index(b'id="more-dropdown"'))
 r = b.get("/")
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
