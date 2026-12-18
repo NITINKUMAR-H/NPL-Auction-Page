@@ -326,11 +326,17 @@ def room_state(room_id):
     branch_rows = []
     for b in branches:
         branch_rows.append({**dict(b), "squad": squad_count(db, room_id, b["id"])})
+    recent_bids = db.execute(
+        "SELECT b.amount, b.created_at, p.name AS player_name,"
+        " u.branch_name FROM bids b JOIN players p ON p.id=b.player_id"
+        " JOIN users u ON u.id=b.branch_id WHERE b.room_id=?"
+        " ORDER BY b.id DESC LIMIT 15", (room_id,)).fetchall()
     return {
         "room": room, "current": current,
         "leading_branch": leading["branch_name"] if leading else None,
+        "leading_branch_id": room["leading_branch_id"],
         "upcoming": rows("upcoming"), "sold": rows("sold"), "unsold": rows("unsold"),
-        "branches": branch_rows,
+        "branches": branch_rows, "recent_bids": recent_bids,
     }
 
 
@@ -616,22 +622,29 @@ def api_state(room_id):
         out = []
         for r in rows:
             item = {"name": r["name"], "usn": r["usn"], "role": r["role"],
-                    "base_price": r["base_price"]}
+                    "base_price": r["base_price"],
+                    "photo": url_for("uploaded_photo", filename=r["photo"])
+                    if r["photo"] else ""}
             if sold:
                 item.update({"branch": r["sold_branch"], "amount": r["sold_amount"]})
             out.append(item)
         return out
     return jsonify({
         "status": room["status"], "phase": room["phase"],
-        "current": ({"name": cur["name"], "usn": cur["usn"], "role": cur["role"],
-                     "base_price": cur["base_price"],
+        "current": ({"id": cur["id"], "name": cur["name"], "usn": cur["usn"],
+                     "role": cur["role"], "base_price": cur["base_price"],
                      "photo": url_for("uploaded_photo", filename=cur["photo"]) if cur["photo"] else ""}
                     if cur else None),
         "current_bid": room["current_bid"], "leading_branch": state["leading_branch"],
         "upcoming": slim(state["upcoming"]), "sold": slim(state["sold"], sold=True),
         "unsold": slim(state["unsold"]),
         "branches": [{"branch": b["branch_name"], "purse_remaining": b["purse_remaining"],
-                      "squad": b["squad"]} for b in state["branches"]],
+                      "squad": b["squad"],
+                      "leading": b["id"] == state["leading_branch_id"]}
+                     for b in state["branches"]],
+        "recent_bids": [{"player": b["player_name"], "branch": b["branch_name"],
+                         "amount": b["amount"], "time": b["created_at"]}
+                        for b in state["recent_bids"]],
     })
 
 

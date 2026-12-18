@@ -151,6 +151,13 @@ check("admin cannot bid (403)", r.status_code == 403)
 r = c.get(f"/rooms/{room_id}/live")
 check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
+r = b.get(f"/rooms/{room_id}/live")
+check("live auction room design: stage, live badge, quick bid, tabs, teams",
+      b"auction-stage" in r.data and b"live-badge" in r.data
+      and b"Now on the block" in r.data and b"Quick bid" in r.data
+      and b"+50" in r.data and b"PLACE BID" in r.data
+      and b"Bid History" in r.data and b"teams-strip" in r.data
+      and b"Upcoming" in r.data and b"Sold" in r.data and b"Unsold" in r.data)
 
 # Bid validation + live lists
 r = post(b, f"/rooms/{room_id}/bid", {"amount": "100"})
