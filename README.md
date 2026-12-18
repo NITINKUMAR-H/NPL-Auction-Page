@@ -139,7 +139,12 @@ SECRET_KEY="a-long-random-secret" python app.py
 - **Rules:** set at room creation, or edit later on the live screen
   (Admin controls → Edit rules text).
 - **Purse:** set per room at creation (points; form default 10000, editable).
-- **Base price:** Players Pool page (admin edits per player).
+- **Base price:** Admin Dashboard → Player Base Price sets one base price
+  for **every player** — updating changes all registered players at once
+  (overwriting individual prices) and new registrations get the same price.
+  The Players Pool page still lets the admin edit one player's base price
+  for an individual exception after a global update. Sold amounts and bids
+  already placed do not change.
 - **Front page design:** everything is in `templates/home.html` +
   `static/css/style.css`, kept easy to restyle. The home hero is full-screen:
   the NCET campus photo fills the first screen edge to edge under a light

@@ -26,6 +26,22 @@
   <button class="btn btn-primary" type="submit">Create Room</button>
 </form></section>
 
+<section class="card"><h2>Player Base Price — for every player</h2>
+<p class="muted">Current base price: <strong>{{ global_base_price }} points</strong> for every player.
+  <strong>Updating will change base price for EVERY player</strong> — all registered
+  players at once, including individual prices set earlier in the Players Pool,
+  and new registrations will also get the new base price. Sold amounts and bids
+  already placed do not change.</p>
+<form method="post" action="{{ url_for('admin_global_base_price') }}"
+      onsubmit="return confirm('Updating will change base price for EVERY player. Continue?')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="global_base_price">New base price for every player (points)</label>
+  <input id="global_base_price" name="base_price" type="number" min="1" step="1"
+         value="{{ global_base_price }}" required>
+  <p><button class="btn btn-navy" type="submit">Update Base Price for Every Player</button></p>
+</form>
+</section>
+
 <section class="card"><h2>Registration Fee — applicant pays while registering</h2>
 <p class="muted">Set the fee and college UPI ID <strong>before registrations open</strong>.
   Applicants pay by UPI during registration and enter their transaction /

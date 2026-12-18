@@ -2,7 +2,10 @@
 {% block title %}Players Pool · Nagarjuna Premier League{% endblock %}
 {% block content %}
 <h1>Players Pool</h1>
-<p class="muted">Only fee-verified players are shown here and enter the auction pool.</p>
+<p class="muted">Only fee-verified players are shown here and enter the auction pool.
+{% if user and user.role == 'admin' %}You can edit one player's base price here for an
+individual exception — but updating the base price in Admin Dashboard overwrites
+every player's base price at once.{% endif %}</p>
 {% if players %}
 <div class="table-wrap"><table>
 <tr><th>Photo</th><th>Player</th><th>USN</th><th>Role</th><th>Base price (points)</th></tr>

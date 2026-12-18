@@ -502,4 +502,67 @@ r = _gallery_guest.get("/players")
 check("players pool still fee-verified only (gallery is separate)",
       b"Sold Star" in r.data and b"Mail Test" not in r.data)
 
+# Global base price: admin updates -> EVERY player changes
+def _base_prices():
+    _d = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _rows = dict(_d.execute("SELECT usn, base_price FROM players").fetchall())
+    _sold = _d.execute(
+        "SELECT sold_amount FROM room_players WHERE status='sold'").fetchone()[0]
+    _d.close()
+    return _rows, _sold
+
+r = c.get("/admin")
+check("admin dashboard shows global base price control + every-player warning",
+      b"Player Base Price" in r.data
+      and b"Updating will change base price for EVERY player" in r.data
+      and b"Current base price:" in r.data and b"100 points" in r.data
+      and b"Update Base Price for Every Player" in r.data)
+_before, _sold_before = _base_prices()
+check("pre-global-update prices differ (Sold Star individual 300)",
+      _before["1NC24CS010"] == 300 and _sold_before == 850)
+r = post(b, "/admin/settings/base-price", {"base_price": "999"})
+check("department cannot update global base price (403)", r.status_code == 403)
+_guest_bp = auction.app.test_client()
+r = post(_guest_bp, "/admin/settings/base-price", {"base_price": "999"})
+check("guest cannot update global base price (login redirect)",
+      b"Please log in first" in r.data)
+for _bad in ("0", "-5", "abc", "10.5", ""):
+    r = post(c, "/admin/settings/base-price", {"base_price": _bad})
+    assert b"positive whole number" in r.data, _bad
+_after_bad, _ = _base_prices()
+check("invalid global base prices rejected, players unchanged",
+      _after_bad == _before)
+r = post(c, "/admin/settings/base-price", {"base_price": "250"})
+_prices, _sold_after = _base_prices()
+check("admin global update changes EVERY player + success count",
+      b"Base price updated to 250 points for every player" in r.data
+      and f"({len(_prices)} players updated)".encode() in r.data
+      and all(v == 250 for v in _prices.values()) and len(_prices) >= 4)
+check("global update does not change sold amount/results",
+      _sold_after == 850)
+r = c.get("/admin")
+check("dashboard shows new current global base price 250",
+      b"Current base price:" in r.data and b"250 points" in r.data)
+r = post(_guest_bp, "/register-player",
+         {"name": "Base Price New", "usn": "1NC24CS011",
+          "gmail": "basepricenew@gmail.com", "role": "Bowler",
+          "fee_txn_ref": "UTR555000444", "fee_confirmed": "yes"})
+_prices, _ = _base_prices()
+check("new registration gets current global base price",
+      b"Registration saved" in r.data and _prices["1NC24CS011"] == 250)
+_d = _sqlite3.connect(os.environ["DATABASE_PATH"])
+_sold_id = _d.execute(
+    "SELECT id FROM players WHERE usn='1NC24CS010'").fetchone()[0]
+_d.close()
+r = post(c, f"/admin/players/{_sold_id}/base-price", {"base_price": "400"})
+_prices, _ = _base_prices()
+check("per-player base price edit still works after global update",
+      b"Base price updated" in r.data and _prices["1NC24CS010"] == 400
+      and _prices["1NC24CS011"] == 250)
+r = post(c, "/admin/settings/base-price", {"base_price": "200"})
+_prices, _ = _base_prices()
+check("next global update overwrites individual prices again",
+      all(v == 200 for v in _prices.values())
+      and b"Base price updated to 200 points for every player" in r.data)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

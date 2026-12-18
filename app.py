@@ -55,6 +55,7 @@ DEPARTMENTS = [
 TEAM_MIN, TEAM_MAX = 11, 15
 ALLOWED_PHOTO_EXT = {"png", "jpg", "jpeg", "webp", "gif"}
 DEFAULT_RULES = "Rules to be added by admin."
+DEFAULT_BASE_PRICE = 100  # points; admin can change it for EVERY player
 ROLES = ["Batsman", "Bowler", "All-rounder", "Wicket Keeper", "Other"]
 
 app = Flask(__name__)
@@ -176,6 +177,11 @@ def init_db():
                    " WHERE fee_paid=1 AND fee_status='pending'")
     for key in ("fee_amount", "fee_upi_id", "fee_instructions"):
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?, '')", (key,))
+    # Global player base price (migration-safe: existing databases get the
+    # current default; existing players keep their price until the admin
+    # updates the global base price, which then changes EVERY player).
+    db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('player_base_price', ?)",
+               (str(DEFAULT_BASE_PRICE),))
     # Seed admin + one login per branch/department (default logins, see README).
     admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
     branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
@@ -343,6 +349,18 @@ def fee_settings(db=None):
         "fee_upi_id": values.get("fee_upi_id", "").strip(),
         "fee_instructions": values.get("fee_instructions", "").strip(),
     }
+
+
+def global_base_price(db=None):
+    """Current global base price in points (admin-set, for every player)."""
+    db = db or get_db()
+    row = db.execute(
+        "SELECT value FROM settings WHERE key='player_base_price'").fetchone()
+    try:
+        price = int(str(row["value"]).strip()) if row else 0
+    except (TypeError, ValueError):
+        price = 0
+    return price if price > 0 else DEFAULT_BASE_PRICE
 
 
 @app.context_processor
@@ -703,21 +721,22 @@ def register_player():
         if photo_name:
             os.makedirs(UPLOAD_DIR, exist_ok=True)
             photo.save(os.path.join(UPLOAD_DIR, photo_name))
+        base_price = global_base_price(db)
         if fee["fee_amount_value"] > 0:
             db.execute(
-                "INSERT INTO players(name,usn,gmail,photo,role,fee_status,"
+                "INSERT INTO players(name,usn,gmail,photo,role,base_price,fee_status,"
                 "fee_amount_snapshot,fee_txn_ref,fee_paid_at)"
-                " VALUES(?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
-                (name, usn, gmail, photo_name, role,
+                " VALUES(?,?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
+                (name, usn, gmail, photo_name, role, base_price,
                  fee["fee_amount_value"], txn_ref))
             message = ("Registration saved. Your fee payment has been submitted "
                        "and is pending admin verification. You will enter the "
                        "auction pool after the admin verifies your payment.")
         else:
             db.execute(
-                "INSERT INTO players(name,usn,gmail,photo,role,fee_status)"
-                " VALUES(?,?,?,?,?,'pending')",
-                (name, usn, gmail, photo_name, role))
+                "INSERT INTO players(name,usn,gmail,photo,role,base_price,fee_status)"
+                " VALUES(?,?,?,?,?,?,'pending')",
+                (name, usn, gmail, photo_name, role, base_price))
             message = ("Registration saved. The registration fee amount is to "
                        "be confirmed by the admin, so your fee status is pending. "
                        "You will enter the auction pool after fee verification.")
@@ -969,7 +988,8 @@ def admin_dashboard():
         "branches": db.execute("SELECT COUNT(*) c FROM users WHERE role='branch'").fetchone()["c"],
     }
     return render_template("admin_dashboard.html", rooms=rooms, counts=counts,
-                           default_rules=DEFAULT_RULES)
+                           default_rules=DEFAULT_RULES,
+                           global_base_price=global_base_price(db))
 
 
 @app.route("/admin/registered-players")
@@ -1163,6 +1183,40 @@ def admin_base_price(player_id):
     db.commit()
     flash("Base price updated.", "success")
     return redirect(url_for("players_pool"))
+
+
+@app.route("/admin/settings/base-price", methods=["POST"])
+@admin_required
+def admin_global_base_price():
+    """Admin updates the base price for EVERY player at once.
+
+    Saves the global setting (new registrations get this price) and
+    overwrites base_price on all existing players in one transaction,
+    including individual prices set earlier in the Players Pool. Sold
+    amounts/results and bids already placed do not change; if an auction
+    is live, the new base price applies to the player on the block and
+    upcoming players (first bid must still meet the base price).
+    """
+    raw = request.form.get("base_price", "").strip()
+    try:
+        price = int(raw)
+        if price <= 0 or price > 10000000:
+            raise ValueError
+    except ValueError:
+        flash("Base price must be a positive whole number of points "
+              "(for example 100, 200 or 500).", "error")
+        return redirect(url_for("admin_dashboard"))
+    db = get_db()
+    with db:
+        db.execute("INSERT INTO settings(key,value) VALUES('player_base_price',?)"
+                   " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                   (str(price),))
+        cur = db.execute("UPDATE players SET base_price=?", (price,))
+        updated = cur.rowcount
+    flash(f"Base price updated to {price} points for every player "
+          f"({updated} player{'s' if updated != 1 else ''} updated). "
+          f"New registrations will also get {price} points.", "success")
+    return redirect(url_for("admin_dashboard"))
 
 
 @app.route("/admin/settings/fee", methods=["POST"])
