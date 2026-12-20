@@ -685,4 +685,36 @@ check("next global update overwrites individual prices again",
       all(v == 200 for v in _prices.values())
       and b"Base price updated to 200 points for every player" in r.data)
 
+# Mobile responsive polish: edges, safe-area, breakpoints, header set
+_resp_css = c.get("/static/css/style.css").data
+check("responsive: safe-area edges + viewport-fit cover",
+      b"viewport-fit=cover" in c.get("/").data
+      and b"env(safe-area-inset-left)" in _resp_css
+      and b"env(safe-area-inset-bottom)" in _resp_css
+      and b"overflow-x:clip" in _resp_css)
+check("responsive: 16px mobile edges, 12px at <=360, tablet/phone breakpoints",
+      b"@media(max-width:768px)" in _resp_css
+      and b"@media(max-width:640px)" in _resp_css
+      and b"@media(max-width:480px)" in _resp_css
+      and b"@media(max-width:360px)" in _resp_css
+      and b"@media(max-width:340px)" in _resp_css
+      and b"padding-left:max(12px,env(safe-area-inset-left))" in _resp_css)
+check("responsive: 16px inputs (no iOS zoom), 44px touch targets",
+      b"input,select,textarea{font-size:16px}" in _resp_css
+      and b".btn-small{min-height:44px}" in _resp_css
+      and b".fee-filters a{display:inline-flex;align-items:center;min-height:44px}" in _resp_css)
+check("responsive: tables scroll in card, sticky first column, actions reachable",
+      b".table-wrap table{min-width:560px}" in _resp_css
+      and b"th:first-child,td:first-child{position:sticky;left:0" in _resp_css
+      and b"-webkit-overflow-scrolling:touch" in _resp_css)
+check("responsive: players 2-col grid + modal fits, live sticky bid safe-area",
+      b".players-grid{grid-template-columns:repeat(2,minmax(0,1fr))" in _resp_css
+      and b".player-modal{max-height:calc(100svh - 24px)" in _resp_css
+      and b".bid-controls{bottom:max(10px,env(safe-area-inset-bottom))}" in _resp_css)
+check("header controls premium matching set: badge dot, logout pill, hamburger",
+      b"nav.main .user-pill::before" in _resp_css
+      and b"header.site nav.main .logout-btn{" in _resp_css
+      and b"border-radius:999px" in _resp_css
+      and b'class="btn btn-small logout-btn"' in c.get("/").data)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E2455">
 <title>{% block title %}Nagarjuna Premier League{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -20,7 +20,7 @@
       <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-small" type="submit">Logout</button></form>
+        <button class="btn btn-small logout-btn" type="submit">Logout</button></form>
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
@@ -51,7 +51,7 @@
       <span class="user-pill">{{ user.display_name or 'Admin' }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-small" type="submit">Logout</button></form>
+        <button class="btn btn-small logout-btn" type="submit">Logout</button></form>
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"

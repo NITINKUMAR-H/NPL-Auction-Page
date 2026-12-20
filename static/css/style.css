@@ -618,3 +618,205 @@ main.auction-main .flash{max-width:1320px}
  .player-modal-head .player-tile-badges{justify-content:center}
  .player-detail-list>div{grid-template-columns:1fr;gap:2px}
 }
+
+/* =====================================================================
+   Mobile responsive polish — every device size, proper edges.
+   Widths covered: 320 / 360 / 390 / 430 phones, 768 tablet, desktop
+   unchanged. Consistent 16px page edges (12px at <=360px), safe-area
+   insets for notched phones, no horizontal page overflow anywhere.
+   ===================================================================== */
+html{overflow-x:clip}
+body{overflow-x:clip}
+img,svg,video{max-width:100%;height:auto}
+h1{font-size:clamp(1.55rem,5.5vw,2.2rem);line-height:1.18;overflow-wrap:break-word}
+h2{overflow-wrap:break-word}
+main{padding-left:max(16px,env(safe-area-inset-left));
+ padding-right:max(16px,env(safe-area-inset-right))}
+footer.site{padding:18px max(16px,env(safe-area-inset-right))
+ calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+ line-height:1.65;overflow-wrap:break-word}
+.card,.auction-panel,.fee-summary,.payment-box{min-width:0}
+.card p,.card li,.rules-box{overflow-wrap:break-word}
+.rules-box{overflow-wrap:anywhere}
+.flash{overflow-wrap:anywhere}
+.btn{max-width:100%;white-space:normal}
+a,button{-webkit-tap-highlight-color:rgba(246,135,42,.25)}
+:focus-visible{outline:3px solid rgba(246,135,42,.65);outline-offset:2px}
+
+/* Header controls as one premium matching set (badge -> Logout -> ≡):
+   same 44px height, pill radius, aligned, consistent 10px gap. */
+header.site .wrap{padding-left:max(20px,env(safe-area-inset-left));
+ padding-right:max(20px,env(safe-area-inset-right))}
+.brand{flex:1 1 auto}
+nav.main{gap:10px;flex:none}
+nav.main .user-pill{display:inline-flex;align-items:center;gap:8px;height:44px;
+ padding:0 16px;border-radius:999px;color:#fff;font-size:13.5px;font-weight:700;
+ letter-spacing:.2px;white-space:nowrap;max-width:230px;overflow:hidden;
+ text-overflow:ellipsis;
+ background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+ border:1px solid rgba(246,135,42,.55);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 16px rgba(0,0,0,.18);
+ backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+nav.main .user-pill::before{content:"";width:8px;height:8px;border-radius:50%;
+ flex:none;background:linear-gradient(135deg,#f6872a,#f5c518);
+ box-shadow:0 0 0 3px rgba(246,135,42,.25)}
+header.site nav.main .logout-btn{height:44px;min-height:44px;padding:0 20px;
+ border-radius:999px;border:1px solid rgba(255,255,255,.85);background:#fff;
+ color:var(--navy);font-size:14.5px;font-weight:800;letter-spacing:.2px;
+ box-shadow:0 6px 16px rgba(0,0,0,.22);
+ transition:transform .15s ease,box-shadow .15s ease,background .15s ease,color .15s ease}
+header.site nav.main .logout-btn:hover{
+ background:linear-gradient(135deg,#f6872a,#f05819);border-color:transparent;
+ color:#fff;transform:translateY(-1px);box-shadow:0 10px 22px rgba(240,88,25,.45)}
+header.site nav.main .logout-btn:active{transform:translateY(0);background:#f05819;color:#fff}
+header.site nav.main .logout-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+header.site nav.main .hamburger-btn{width:48px;min-width:48px;height:44px;min-height:44px;
+ border-radius:999px;border-color:rgba(255,255,255,.4);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px rgba(0,0,0,.18);
+ transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
+header.site nav.main .hamburger-btn:hover{transform:translateY(-1px);
+ box-shadow:0 10px 22px rgba(240,88,25,.45)}
+.more-dropdown{max-width:calc(100vw - 24px);max-height:calc(100svh - 96px);overflow-y:auto}
+
+/* Tables: scroll inside their card, sticky first column, edge shadow hint
+   so wide tables (admin Registered Players actions) are always reachable. */
+.table-wrap{max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+ background:
+  linear-gradient(to right,#fff 30%,rgba(255,255,255,0)) left center/44px 100% no-repeat local,
+  linear-gradient(to left,#fff 30%,rgba(255,255,255,0)) right center/44px 100% no-repeat local,
+  radial-gradient(farthest-side at 0 50%,rgba(14,36,85,.22),rgba(14,36,85,0)) left center/14px 100% no-repeat scroll,
+  radial-gradient(farthest-side at 100% 50%,rgba(14,36,85,.22),rgba(14,36,85,0)) right center/14px 100% no-repeat scroll,
+  #fff}
+.table-wrap table{min-width:560px}
+th,td{overflow-wrap:anywhere}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1}
+td:first-child{background:#fff}
+th:first-child{z-index:2}
+tbody tr:hover td:first-child{background:#fff7ed}
+.pool-price-form{display:flex;gap:6px;align-items:center}
+.pool-price-form input{width:110px;flex:none}
+.fee-filters a{display:inline-flex;align-items:center;min-height:44px}
+.fee-actions .btn{min-height:44px}
+
+/* Tablet and below */
+@media(max-width:768px){
+ input,select,textarea{font-size:16px} /* prevents iOS focus zoom */
+ .grid{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+ .fee-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fee-summary-grid .fee-stat:last-child{grid-column:span 2}
+ .players-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .player-tile{padding:16px 10px 14px}
+ .player-tile-photo{width:88px;height:88px}
+ .player-tile-name{font-size:1.02rem;overflow-wrap:anywhere}
+ .player-modal-backdrop{padding:max(12px,env(safe-area-inset-top)) 12px
+  max(12px,env(safe-area-inset-bottom))}
+ .player-modal{max-height:calc(100svh - 24px);border-radius:16px}
+ .player-modal-photo{width:104px;height:104px}
+ .bid-controls{bottom:max(10px,env(safe-area-inset-bottom))}
+ .teams-strip-track{scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+ .team-chip{scroll-snap-align:start}
+}
+
+/* Phones */
+@media(max-width:640px){
+ main{padding-top:14px;padding-bottom:20px}
+ main.auction-main{padding-left:max(16px,env(safe-area-inset-left));
+  padding-right:max(16px,env(safe-area-inset-right))}
+ .btn-small{min-height:44px}
+ .card{border-radius:14px}
+ .card form .btn,.danger-zone .btn{width:100%}
+ .fee-actions .btn,.table-wrap .btn{width:auto}
+ .room-card p .btn{flex:1 1 130px}
+ .hero-pill{max-width:100%;border-radius:18px;padding-right:14px}
+ .hero-pill b{line-height:1.35}
+ .hero-cta{width:100%}
+ .hero-cta .btn{flex:1 1 150px}
+ .branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .check-row{align-items:flex-start}
+ .check-row input{width:24px;height:24px;margin-top:1px}
+ .upload-box{flex-wrap:wrap}
+ .login-panel{padding-left:16px;padding-right:16px}
+ .register-wrap{width:calc(100% - 32px)}
+ .auction-header{padding:16px}
+ .auction-header h1{overflow-wrap:anywhere}
+ .auction-panel{padding:14px}
+ .auction-list{max-height:300px}
+ .bid-board{padding:12px 14px}
+ .admin-panel{padding:16px}
+ .stage-name{font-size:clamp(24px,7.5vw,32px)}
+ .bid-board-amount{font-size:clamp(38px,12vw,52px)}
+ footer.site{font-size:12.5px}
+}
+
+/* Small phones: tighter edges, header controls shrink but stay tappable */
+@media(max-width:480px){
+ header.site .wrap{padding-top:8px;padding-bottom:8px;
+  padding-left:max(12px,env(safe-area-inset-left));
+  padding-right:max(12px,env(safe-area-inset-right));gap:8px}
+ .brand{flex:1 1 150px}
+ nav.main{margin-left:auto;gap:8px}
+ nav.main>a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
+ nav.main .user-pill{height:42px;padding:0 12px;font-size:12.5px;max-width:128px}
+ header.site nav.main .logout-btn{height:42px;min-height:42px;padding:0 15px;font-size:13.5px}
+ header.site nav.main .hamburger-btn{width:46px;min-width:46px;height:42px;min-height:42px}
+ .hero-dark{padding-left:16px;padding-right:16px}
+ .login-hero-content{padding-left:16px;padding-right:16px}
+ .register-banner{padding-left:16px;padding-right:16px}
+ .player-card-side{padding:22px 18px}
+ .auction-stat{min-width:calc(50% - 5px)}
+ .auction-stat-wide{min-width:100%}
+ .team-chip{flex-basis:156px}
+ .fee-summary{padding:14px}
+}
+
+/* Very small phones (<=360px): 12px edges, everything still fits */
+@media(max-width:360px){
+ main{padding-left:max(12px,env(safe-area-inset-left));
+  padding-right:max(12px,env(safe-area-inset-right))}
+ main.auction-main{padding-left:max(12px,env(safe-area-inset-left));
+  padding-right:max(12px,env(safe-area-inset-right))}
+ .card{padding:13px}
+ .brand{font-size:14px;flex-basis:132px}
+ .logo-slot{width:36px;height:36px}
+ nav.main .user-pill{max-width:96px;padding:0 10px}
+ header.site nav.main .logout-btn{padding:0 12px}
+ .hero-headline{font-size:28px}
+ .hero-stats{gap:8px}
+ .stat-card{padding:10px 4px}
+ .stat-card b{font-size:21px}
+ .stat-card span{font-size:9px;letter-spacing:.6px}
+ .hero-cta .btn{flex:1 1 100%}
+ .branch-grid{grid-template-columns:1fr}
+ .login-panel{padding-left:12px;padding-right:12px}
+ .login-card{padding:20px 14px 16px}
+ .register-wrap{width:calc(100% - 24px)}
+ .player-card-form{padding:20px 14px 16px}
+ .upload-btn{width:100%;text-align:center;padding:10px}
+ .players-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .player-tile{padding:13px 7px 12px}
+ .player-tile-photo{width:72px;height:72px}
+ .player-tile-initials{font-size:26px}
+ .player-tile .badge{font-size:11px;padding:2px 8px;white-space:normal;text-align:center}
+ .player-modal{padding:20px 14px 16px}
+ .auction-header{padding:14px 12px;border-radius:14px}
+ .auction-stage{padding:16px 10px 14px;border-radius:14px}
+ .stage-photo{width:112px;height:112px}
+ .bid-controls{padding:13px}
+ .admin-controls-grid{grid-template-columns:1fr}
+ .auction-tab{font-size:12.5px}
+ .fee-stat b{font-size:1.35rem}
+}
+@media(max-width:340px){
+ .players-grid{grid-template-columns:1fr}
+ nav.main .user-pill{max-width:82px}
+}
+/* Guest nav must also fit the smallest phones (320px) */
+nav.main{flex:0 1 auto;min-width:0;justify-content:flex-end}
+@media(max-width:400px){
+ nav.main{gap:7px}
+ nav.main>a{font-size:13.5px}
+}
+@media(max-width:340px){
+ nav.main>a{font-size:12.5px}
+ .brand{flex-basis:118px}
+}

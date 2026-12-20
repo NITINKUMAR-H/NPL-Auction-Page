@@ -14,9 +14,9 @@ every player's base price at once.{% endif %}</p>
 <td><strong>{{ p.name }}</strong></td>
 <td>{{ p.usn }}</td><td>{{ p.role }}</td>
 <td>{% if user and user.role == 'admin' %}
-  <form method="post" action="{{ url_for('admin_base_price', player_id=p.id) }}" style="display:flex;gap:.4rem">
+  <form method="post" class="pool-price-form" action="{{ url_for('admin_base_price', player_id=p.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input name="base_price" type="number" min="0" value="{{ p.base_price }}" style="width:110px">
+    <input name="base_price" type="number" min="0" value="{{ p.base_price }}" aria-label="Base price for {{ p.name }}">
     <button class="btn btn-small" type="submit">Save</button></form>
 {% else %}{{ p.base_price }}{% endif %}</td></tr>
 {% endfor %}</table></div>
