@@ -13,7 +13,7 @@
     {% if user and user.role == 'branch' %}
     {# Departments only bid — they never register as players. #}
     <a class="btn btn-primary" href="{{ url_for('auctions') }}">Go to Auctions to Bid</a>
-    <a class="btn btn-dark" href="{{ url_for('players_pool') }}">View Players Pool</a>
+    <a class="btn btn-dark" href="{{ url_for('my_squad') }}">My Squad</a>
     {% else %}
     <a class="btn btn-primary" href="{{ url_for('register_player') }}">Register for Auction</a>
     <a class="btn btn-dark" href="{{ url_for('auctions') }}">View Live Auction</a>

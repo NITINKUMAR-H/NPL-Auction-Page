@@ -75,9 +75,9 @@
     {% else %}
       <a href="{{ url_for('home') }}">Home</a>
       <a href="{{ url_for('auctions') }}">Auctions</a>
-      <a href="{{ url_for('all_players') }}">Players</a>
-      <a href="{{ url_for('players_pool') }}">Players Pool</a>
-      <a href="{{ url_for('reports') }}">Reports &amp; History</a>
+      {# Without login, Players / Players Pool / Reports & History options
+         must not show at all. They appear only after admin/department
+         login, inside the More menu. #}
       <a href="{{ url_for('register_player') }}">Register as Player</a>
       <a href="{{ url_for('login') }}">Login</a>
     {% endif %}

@@ -540,6 +540,7 @@ def auctions():
 
 
 @app.route("/players")
+@login_required
 def players_pool():
     # Only fee-verified applicants enter the public/auction pool.
     players = get_db().execute(
@@ -566,11 +567,12 @@ def _player_initials(name):
 
 
 @app.route("/all-players")
+@login_required
 def all_players():
     """Players page: card gallery of everyone who has registered.
 
     Clicking a card shows that player's details. Gmail / payment details
-    are admin-only — branch and guest visitors never receive them.
+    are admin-only — branch visitors never receive them; guests must log in first.
     The Players Pool (/players) stays fee-verified only, as before.
     """
     user = current_user()
@@ -604,7 +606,7 @@ def all_players():
         player["registered_on"] = (player["created_at"] or "")[:10]
         if not is_admin:
             # Privacy: contact + payment details never leave the server
-            # for branch/guest visitors.
+            # for branch visitors.
             player["gmail"] = ""
             player["fee_txn_ref"] = ""
             player["fee_amount_snapshot"] = None
@@ -617,6 +619,7 @@ def all_players():
 
 
 @app.route("/reports")
+@login_required
 def reports():
     rooms = get_db().execute(
         "SELECT r.*, (SELECT COUNT(*) FROM room_players rp WHERE rp.room_id=r.id"

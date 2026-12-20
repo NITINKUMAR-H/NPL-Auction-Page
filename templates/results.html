@@ -32,5 +32,5 @@
 <h2>Team sizes (min {{ team_min }}, max {{ team_max }})</h2>
 <ul>{% for s in squads %}<li>{{ s.branch }}: {{ s.squad }} players</li>
 {% else %}<li class="muted">No branch joined this room.</li>{% endfor %}</ul>
-<p><a href="{{ url_for('reports') }}">← Reports &amp; History</a></p>
+{% if user %}<p><a href="{{ url_for('reports') }}">← Reports &amp; History</a></p>{% endif %}
 {% endblock %}

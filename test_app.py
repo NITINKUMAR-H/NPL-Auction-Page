@@ -61,19 +61,34 @@ check("header brand fixed to left, nav right (full-width header)",
       b"header.site .wrap{max-width:none;width:100%;margin:0" in
       c.get("/static/css/style.css").data
       and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
-_guest_nav = c.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
-check("guest header: Players + Register as Player + Login visible, no More menu",
-      b'href="/all-players"' in _guest_nav and b">Players</a>" in _guest_nav
+_guest_home = c.get("/").data
+_guest_nav = _guest_home.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+check("guest home header: no Players/Pool/Reports, Register + Login visible",
+      b'href="/all-players"' not in _guest_home
+      and b'href="/players"' not in _guest_home
+      and b'href="/reports"' not in _guest_home
+      and b">Players</a>" not in _guest_nav
+      and b"Players Pool" not in _guest_home
+      and b"Reports &amp; History" not in _guest_home
       and b"Register as Player" in _guest_nav and b"Login" in _guest_nav
       and b'id="more-btn"' not in _guest_nav)
-r = c.get("/all-players")
-check("players page empty state with guest Register button",
-      r.status_code == 200 and b"No players registered yet" in r.data
-      and b"Register as Player" in r.data
-      and b'class="player-tile"' not in r.data)
-check("auctions page 200", c.get("/auctions").status_code == 200)
-check("players pool 200", c.get("/players").status_code == 200)
-check("reports page 200", c.get("/reports").status_code == 200)
+_guest_auctions = c.get("/auctions").data
+_guest_auctions_nav = _guest_auctions.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+check("guest other pages: no Players/Pool/Reports options without login",
+      b'href="/all-players"' not in _guest_auctions
+      and b'href="/players"' not in _guest_auctions
+      and b'href="/reports"' not in _guest_auctions
+      and b">Players</a>" not in _guest_auctions_nav
+      and b"Players Pool" not in _guest_auctions
+      and b"Reports &amp; History" not in _guest_auctions)
+for _path in ("/all-players", "/players", "/reports"):
+    r = c.get(_path)
+    check(f"guest direct {_path} redirects to login, no data shown",
+          r.status_code == 302 and "/login" in r.headers.get("Location", ""))
+r = c.get("/all-players", follow_redirects=True)
+check("guest players redirect shows login message",
+      b"Please log in first." in r.data and b"No players registered yet" not in r.data)
+check("auctions page 200 for guest", c.get("/auctions").status_code == 200)
 
 # Separate register webpage, with a real photo upload
 r = c.get("/register-player")
@@ -103,9 +118,9 @@ check("duplicate USN rejected", b"already registered" in r.data)
 r = c.get("/")
 check("home count is fee-verified players only (3 pending = 0)",
       b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data)
-r = c.get("/players")
-check("pending players are not in the auction pool",
-      b"Test One" not in r.data and b"No fee-verified players yet" in r.data)
+r = c.get("/players", follow_redirects=True)
+check("guest cannot see pending players or pool without login",
+      b"Please log in first." in r.data and b"Test One" not in r.data)
 
 # Admin login, sees registered players, verifies fee payments + fee setting
 r = login(c, "admin", "admin123")
@@ -508,7 +523,11 @@ _db.execute(
     (_cur.lastrowid, _cse_id))
 _db.commit(); _db.close()
 _gallery_guest = auction.app.test_client()
-r = _gallery_guest.get("/all-players")
+r = _gallery_guest.get("/all-players", follow_redirects=True)
+check("guest cannot see registered player cards without login",
+      b"Please log in first." in r.data and b"Mail Test" not in r.data
+      and b"soldstar@gmail.com" not in r.data)
+r = b.get("/all-players")
 check("players page lists registered cards with details data + filters/modal",
       r.status_code == 200 and b'class="player-tile"' in r.data
       and b"Mail Test" in r.data and b"1NC24CS006" in r.data
@@ -522,7 +541,7 @@ check("players page lists registered cards with details data + filters/modal",
 check("players page shows sold team and amount on card/detail",
       b"Sold Star" in r.data and b"Sold to CSE" in r.data
       and b'data-sold-amount="850"' in r.data)
-check("players page hides Gmail/UTR from guests",
+check("players page hides Gmail/UTR from departments",
       b"mailtest@gmail.com" not in r.data
       and b"soldstar@gmail.com" not in r.data
       and b"UTR555000111" not in r.data and b"data-gmail" not in r.data)
@@ -535,7 +554,7 @@ r = c.get("/all-players")
 check("players page shows Gmail + manage link to admin only",
       b"mailtest@gmail.com" in r.data and b"Gmail (admin only)" in r.data
       and b"Manage in Registered Players" in r.data)
-r = _gallery_guest.get("/players")
+r = b.get("/players")
 check("players pool still fee-verified only (gallery is separate)",
       b"Sold Star" in r.data and b"Mail Test" not in r.data)
 
