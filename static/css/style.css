@@ -27,10 +27,20 @@ nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
 nav.main form{display:inline;margin:0}
 nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
-/* Department "More" dropdown: branch header shows only More + pill + Logout */
+/* "More" dropdown: logged-in header shows only hamburger (≡) + pill + Logout */
 .more-menu{position:relative}
 .more-btn{gap:6px}
-.more-caret{font-size:12px;line-height:1}
+/* Hamburger (≡) More button — three white lines on navy, like the
+   reference image; no visible "More" text, aria-label carries the name */
+.hamburger-btn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+ background:transparent;border-color:transparent;color:#fff;border-radius:8px}
+.hamburger-btn:hover{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+.hamburger-btn:active{background:rgba(246,135,42,.25)}
+.hamburger-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.hamburger-btn[aria-expanded="true"]{background:rgba(255,255,255,.14)}
+.hamburger-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.hamburger-icon span{display:block;width:24px;height:3px;border-radius:2px;background:#fff}
+.hamburger-btn:hover .hamburger-icon span{background:var(--orange)}
 .more-dropdown{position:absolute;right:0;top:calc(100% + 10px);z-index:60;min-width:230px;
  background:#fff;border:1px solid var(--line);border-top:4px solid var(--orange);
  border-radius:12px;box-shadow:0 18px 40px rgba(14,36,85,.35);padding:8px}

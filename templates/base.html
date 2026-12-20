@@ -15,12 +15,13 @@
     <small>Bengaluru · Devanahalli · NAAC A+ · Est. 2001</small></a>
   <nav class="main">
     {% if user and user.role == 'branch' %}
-      {# Department login: only More + branch pill + Logout stay visible.
+      {# Department login: only hamburger (≡) + branch pill + Logout stay visible.
          Every other link lives inside the More dropdown. #}
       <div class="more-menu">
-        <button class="btn btn-small more-btn" type="button" id="more-btn"
-                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown">
-          More <span class="more-caret" aria-hidden="true">▾</span></button>
+        <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
+                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
+                aria-label="More options" title="More options">
+          <span class="hamburger-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
         <div class="more-dropdown" id="more-dropdown" role="menu" hidden>
           <a role="menuitem" href="{{ url_for('home') }}"
              {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
@@ -44,13 +45,14 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-small" type="submit">Logout</button></form>
     {% elif user and user.role == 'admin' %}
-      {# Admin login: only More + Admin pill + Logout stay visible.
+      {# Admin login: only hamburger (≡) + Admin pill + Logout stay visible.
          Every other link lives inside the More dropdown. No Register as
          Player — admin watches only and cannot register as a player. #}
       <div class="more-menu">
-        <button class="btn btn-small more-btn" type="button" id="more-btn"
-                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown">
-          More <span class="more-caret" aria-hidden="true">▾</span></button>
+        <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
+                aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
+                aria-label="More options" title="More options">
+          <span class="hamburger-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
         <div class="more-dropdown" id="more-dropdown" role="menu" hidden>
           <a role="menuitem" href="{{ url_for('home') }}"
              {% if request.endpoint == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>

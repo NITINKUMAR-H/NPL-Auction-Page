@@ -176,7 +176,11 @@ check("branch cse login (one login per dept)", r.status_code == 200)
 _nav = b.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
 check("branch More before joining room: Players yes, no Pool/Reports/Register",
-      all(x in _dropdown for x in [b"Home", b"Auctions", b"My Squad"])
+      b'class="btn btn-small more-btn hamburger-btn"' in _nav
+      and b'aria-label="More options"' in _nav and b'title="More options"' in _nav
+      and b'class="hamburger-icon"' in _nav
+      and b"More <span" not in _nav and b"more-caret" not in _nav
+      and all(x in _dropdown for x in [b"Home", b"Auctions", b"My Squad"])
       and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Players Pool" not in _dropdown
       and b"Reports &amp; History" not in _dropdown
@@ -227,8 +231,10 @@ check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("admin header: only More + Admin pill + Logout, links in More, no Register",
-      b'id="more-btn"' in _nav and b"More" in _nav
+check("admin header: hamburger + Admin pill + Logout, links in More, no Register",
+      b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
+      and b'aria-label="More options"' in _nav and b'class="hamburger-icon"' in _nav
+      and b"More <span" not in _nav and b"more-caret" not in _nav
       and b'class="user-pill">Admin</span>' in _nav and b"Logout" in _nav
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
@@ -240,8 +246,11 @@ check("admin header: only More + Admin pill + Logout, links in More, no Register
 r = b.get("/")
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("department header after joining: More + pill + Logout, Pool/Reports now in More, no Register",
-      b'id="more-btn"' in _nav and b"Logout" in _nav and b"user-pill" in _nav
+check("department header after joining: hamburger + pill + Logout, Pool/Reports now in More, no Register",
+      b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
+      and b'aria-label="More options"' in _nav
+      and b"More <span" not in _nav and b"more-caret" not in _nav
+      and b"Logout" in _nav and b"user-pill" in _nav
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
                b"My Squad"])
