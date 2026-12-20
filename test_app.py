@@ -70,7 +70,9 @@ check("hamburger color: navy-glass bg + white lines, orange hover/expanded "
       and b".hamburger-icon span{display:block;width:24px;height:3px;"
           b"border-radius:2px;background:#fff}" in _css
       and b'header.site nav.main .hamburger-btn[aria-expanded="true"]' in _css
-      and b"linear-gradient(135deg,#f6872a,#f05819)" in _css)
+      and b"linear-gradient(135deg,#f6872a,#f05819)" in _css
+      and b".more-dropdown{position:absolute;right:0;" in _css
+      and b"@media(max-width:480px){.more-dropdown{right:0;left:auto;" in _css)
 _guest_home = c.get("/").data
 _guest_nav = _guest_home.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 check("guest home header: no Players/Pool/Reports, Register + Login visible",
@@ -194,7 +196,9 @@ check("branch More before joining room: Players yes, no Pool/Reports/Register",
       and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Players Pool" not in _dropdown
       and b"Reports &amp; History" not in _dropdown
-      and b"Register as Player" not in _nav)
+      and b"Register as Player" not in _nav
+      and _nav.index(b'class="user-pill"') < _nav.index(b"Logout")
+          < _nav.index(b'id="more-btn"'))
 _branch_pages = b"".join(b.get(p).data for p in
                          ("/", "/auctions", "/players", "/all-players",
                           "/my-squad", f"/rooms/{room_id}/lobby"))
@@ -241,7 +245,7 @@ check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("admin header: hamburger + Admin pill + Logout, links in More, no Register",
+check("admin header order: Admin pill left, Logout middle, hamburger right, links in More, no Register",
       b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
       and b'aria-label="More options"' in _nav and b'class="hamburger-icon"' in _nav
       and b"More <span" not in _nav and b"more-caret" not in _nav
@@ -252,11 +256,12 @@ check("admin header: hamburger + Admin pill + Logout, links in More, no Register
       and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Register as Player" not in _nav
       and _nav.index(b"Admin Dashboard") > _nav.index(b'id="more-dropdown"')
-      and _nav.index(b"Logout") > _nav.index(b'id="more-dropdown"'))
+      and _nav.index(b'class="user-pill">Admin</span>') < _nav.index(b"Logout")
+          < _nav.index(b'id="more-btn"'))
 r = b.get("/")
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("department header after joining: hamburger + pill + Logout, Pool/Reports now in More, no Register",
+check("department header order: pill left, Logout middle, hamburger right, Pool/Reports now in More, no Register",
       b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
       and b'aria-label="More options"' in _nav
       and b"More <span" not in _nav and b"more-caret" not in _nav
@@ -265,7 +270,9 @@ check("department header after joining: hamburger + pill + Logout, Pool/Reports 
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
                b"My Squad"])
       and b"Register as Player" not in _nav
-      and _nav.index(b"My Squad") > _nav.index(b'id="more-dropdown"'))
+      and _nav.index(b"My Squad") > _nav.index(b'id="more-dropdown"')
+      and _nav.index(b'class="user-pill"') < _nav.index(b"Logout")
+          < _nav.index(b'id="more-btn"'))
 # Departments can never register as players — bidding only
 r = b.get("/register-player", follow_redirects=True)
 check("branch GET register blocked with bidding-only message",

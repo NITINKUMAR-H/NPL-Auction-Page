@@ -15,8 +15,12 @@
     <small>Bengaluru · Devanahalli · NAAC A+ · Est. 2001</small></a>
   <nav class="main">
     {% if user and user.role == 'branch' %}
-      {# Department login: only hamburger (≡) + branch pill + Logout stay visible.
+      {# Department login: branch pill (left) + Logout (middle) + hamburger (≡, right).
          Every other link lives inside the More dropdown. #}
+      <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-small" type="submit">Logout</button></form>
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
@@ -40,14 +44,14 @@
              {% if request.endpoint == 'my_squad' %}class="active" aria-current="page"{% endif %}>My Squad</a>
         </div>
       </div>
-      <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
+    {% elif user and user.role == 'admin' %}
+      {# Admin login: Admin pill (left) + Logout (middle) + hamburger (≡, right).
+         Every other link lives inside the More dropdown. No Register as
+         Player — admin watches only and cannot register as a player. #}
+      <span class="user-pill">{{ user.display_name or 'Admin' }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-small" type="submit">Logout</button></form>
-    {% elif user and user.role == 'admin' %}
-      {# Admin login: only hamburger (≡) + Admin pill + Logout stay visible.
-         Every other link lives inside the More dropdown. No Register as
-         Player — admin watches only and cannot register as a player. #}
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
@@ -70,10 +74,6 @@
              {% if request.endpoint == 'admin_registered_players' %}class="active" aria-current="page"{% endif %}>Registered Players</a>
         </div>
       </div>
-      <span class="user-pill">{{ user.display_name or 'Admin' }}</span>
-      <form method="post" action="{{ url_for('logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-small" type="submit">Logout</button></form>
     {% else %}
       <a href="{{ url_for('home') }}">Home</a>
       <a href="{{ url_for('auctions') }}">Auctions</a>

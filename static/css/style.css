@@ -27,7 +27,7 @@ nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
 nav.main form{display:inline;margin:0}
 nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
-/* "More" dropdown: logged-in header shows only hamburger (≡) + pill + Logout */
+/* "More" dropdown: logged-in header order pill (left) + Logout (middle) + hamburger (≡, rightmost) */
 .more-menu{position:relative}
 .more-btn{gap:6px}
 /* Hamburger (≡) More button — three white lines on navy, like the
@@ -59,7 +59,7 @@ nav.main .more-dropdown a{display:flex;align-items:center;min-height:44px;paddin
 nav.main .more-dropdown a:hover{background:#fff7ed;color:var(--orange-hover)}
 nav.main .more-dropdown a.active{background:var(--navy);color:#fff}
 nav.main .more-dropdown a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-@media(max-width:480px){.more-dropdown{right:auto;left:0;min-width:min(230px,86vw)}}
+@media(max-width:480px){.more-dropdown{right:0;left:auto;min-width:min(230px,86vw)}nav.main{gap:.55rem}}
 main{flex:1 0 auto;width:100%;max-width:var(--container);margin:0 auto;padding:16px}
 footer.site{background:var(--navy);color:#fff;text-align:center;font-size:13px;padding:16px;margin-top:auto}
 footer.site a{color:var(--orange)}
