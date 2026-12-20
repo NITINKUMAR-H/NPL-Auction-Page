@@ -221,7 +221,7 @@ r = login(b, "cse", "branch123")
 check("branch cse login (one login per dept)", r.status_code == 200)
 _nav = b.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("branch More before joining room: Players yes, no Pool/Reports/Register",
+check("branch More before joining: Players yes, no Pool/Reports/Register, Logout only in More",
       b'class="btn btn-small more-btn hamburger-btn"' in _nav
       and b'aria-label="More options"' in _nav and b'title="More options"' in _nav
       and b'class="hamburger-icon"' in _nav
@@ -231,8 +231,12 @@ check("branch More before joining room: Players yes, no Pool/Reports/Register",
       and b"Players Pool" not in _dropdown
       and b"Reports &amp; History" not in _dropdown
       and b"Register as Player" not in _nav
-      and _nav.index(b'class="user-pill"') < _nav.index(b"Logout")
-          < _nav.index(b'id="more-btn"'))
+      and b"Logout" not in _nav.split(b'id="more-dropdown"')[0]
+      and b'class="more-logout-form" method="post" action="/logout"' in _dropdown
+      and b'class="more-logout-btn"' in _dropdown
+      and _dropdown.index(b"My Squad") < _dropdown.index(b"Logout")
+      and _nav.index(b'class="user-pill"') < _nav.index(b'id="more-btn"')
+          < _nav.index(b"Logout"))
 _branch_pages = b"".join(b.get(p).data for p in
                          ("/", "/auctions", "/players", "/all-players",
                           "/my-squad", f"/rooms/{room_id}/lobby"))
@@ -282,11 +286,15 @@ check("admin live screen has no Bid button", b">Bid</button>" not in r.data
       and b"Admin controls" in r.data)
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("admin header order: Admin pill left, Logout middle, hamburger right, links in More, no Register",
+check("admin header: Admin pill + hamburger only, Logout at bottom of More, no Register",
       b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
       and b'aria-label="More options"' in _nav and b'class="hamburger-icon"' in _nav
       and b"More <span" not in _nav and b"more-caret" not in _nav
-      and b'class="user-pill">Admin</span>' in _nav and b"Logout" in _nav
+      and b'class="user-pill">Admin</span>' in _nav
+      and b"Logout" not in _nav.split(b'id="more-dropdown"')[0]
+      and b'class="more-logout-form" method="post" action="/logout"' in _dropdown
+      and b'class="more-logout-btn"' in _dropdown
+      and _dropdown.index(b"Registered Players") < _dropdown.index(b"Logout")
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
                b"Admin Dashboard", b"Auction Rooms", b"Registered Players"])
@@ -294,23 +302,26 @@ check("admin header order: Admin pill left, Logout middle, hamburger right, link
       and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Register as Player" not in _nav
       and _nav.index(b"Admin Dashboard") > _nav.index(b'id="more-dropdown"')
-      and _nav.index(b'class="user-pill">Admin</span>') < _nav.index(b"Logout")
-          < _nav.index(b'id="more-btn"'))
+      and _nav.index(b'class="user-pill">Admin</span>') < _nav.index(b'id="more-btn"')
+          < _nav.index(b"Logout"))
 r = b.get("/")
 _nav = r.data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 _dropdown = _nav.split(b'id="more-dropdown"')[1].split(b"</div>")[0]
-check("department header order: pill left, Logout middle, hamburger right, Pool/Reports now in More, no Register",
+check("department header: pill + hamburger only, Logout in More, Pool/Reports now in More",
       b'id="more-btn"' in _nav and b"hamburger-btn" in _nav
       and b'aria-label="More options"' in _nav
       and b"More <span" not in _nav and b"more-caret" not in _nav
-      and b"Logout" in _nav and b"user-pill" in _nav
+      and b"user-pill" in _nav
+      and b"Logout" not in _nav.split(b'id="more-dropdown"')[0]
+      and b'class="more-logout-form" method="post" action="/logout"' in _dropdown
+      and _dropdown.index(b"My Squad") < _dropdown.index(b"Logout")
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
                b"My Squad"])
       and b"Register as Player" not in _nav
       and _nav.index(b"My Squad") > _nav.index(b'id="more-dropdown"')
-      and _nav.index(b'class="user-pill"') < _nav.index(b"Logout")
-          < _nav.index(b'id="more-btn"'))
+      and _nav.index(b'class="user-pill"') < _nav.index(b'id="more-btn"')
+          < _nav.index(b"Logout"))
 # Departments can never register as players — bidding only
 r = b.get("/register-player", follow_redirects=True)
 check("branch GET register blocked with bidding-only message",
@@ -711,10 +722,27 @@ check("responsive: players 2-col grid + modal fits, live sticky bid safe-area",
       b".players-grid{grid-template-columns:repeat(2,minmax(0,1fr))" in _resp_css
       and b".player-modal{max-height:calc(100svh - 24px)" in _resp_css
       and b".bid-controls{bottom:max(10px,env(safe-area-inset-bottom))}" in _resp_css)
-check("header controls premium matching set: badge dot, logout pill, hamburger",
+check("header controls premium set: badge dot + hamburger, Logout menu item 44px",
       b"nav.main .user-pill::before" in _resp_css
-      and b"header.site nav.main .logout-btn{" in _resp_css
-      and b"border-radius:999px" in _resp_css
-      and b'class="btn btn-small logout-btn"' in c.get("/").data)
+      and b"nav.main .more-dropdown .more-logout-form{" in _resp_css
+      and b"border-top:1px solid var(--line)" in _resp_css
+      and b"nav.main .more-dropdown .more-logout-btn{" in _resp_css
+      and b"min-height:44px" in _resp_css
+      and b"header.site nav.main .logout-btn{" not in _resp_css
+      and b'class="btn btn-small logout-btn"' not in c.get("/").data
+      and b'class="more-logout-btn"' in c.get("/").data)
+
+# Logout from inside More menu still clears the session
+_lo = auction.app.test_client()
+login(_lo, "cse", "branch123")
+_lo_nav = _lo.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
+check("logout only in More menu (branch), session clears on logout",
+      b"Logout" not in _lo_nav.split(b'id="more-dropdown"')[0]
+      and b"Logout" in _lo_nav.split(b'id="more-dropdown"')[1])
+r = post(_lo, "/logout")
+_lo_after = _lo.get("/").data
+check("after logout: guest nav with Login, no Logout/pill",
+      b"Logged out." in r.data and b'href="/login"' in _lo_after
+      and b"Logout" not in _lo_after and b"user-pill" not in _lo_after)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

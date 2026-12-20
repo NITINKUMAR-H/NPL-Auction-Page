@@ -15,12 +15,9 @@
     <small>Bengaluru · Devanahalli · NAAC A+ · Est. 2001</small></a>
   <nav class="main">
     {% if user and user.role == 'branch' %}
-      {# Department login: branch pill (left) + Logout (middle) + hamburger (≡, right).
-         Every other link lives inside the More dropdown. #}
+      {# Department login: branch pill + hamburger (≡, right) only.
+         Every link, including Logout, lives inside the More dropdown. #}
       <span class="user-pill">{{ user.branch_name or user.display_name or user.username }}</span>
-      <form method="post" action="{{ url_for('logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-small logout-btn" type="submit">Logout</button></form>
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
@@ -42,16 +39,21 @@
           {% endif %}
           <a role="menuitem" href="{{ url_for('my_squad') }}"
              {% if request.endpoint == 'my_squad' %}class="active" aria-current="page"{% endif %}>My Squad</a>
+          <form class="more-logout-form" method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="more-logout-btn" type="submit" role="menuitem">
+              <svg class="logout-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+              Logout</button></form>
         </div>
       </div>
     {% elif user and user.role == 'admin' %}
-      {# Admin login: Admin pill (left) + Logout (middle) + hamburger (≡, right).
-         Every other link lives inside the More dropdown. No Register as
-         Player — admin watches only and cannot register as a player. #}
+      {# Admin login: Admin pill + hamburger (≡, right) only.
+         Every link, including Logout, lives inside the More dropdown.
+         No Register as Player — admin watches only and cannot register
+         as a player. #}
       <span class="user-pill">{{ user.display_name or 'Admin' }}</span>
-      <form method="post" action="{{ url_for('logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-small logout-btn" type="submit">Logout</button></form>
       <div class="more-menu">
         <button class="btn btn-small more-btn hamburger-btn" type="button" id="more-btn"
                 aria-haspopup="true" aria-expanded="false" aria-controls="more-dropdown"
@@ -74,6 +76,13 @@
              {% if request.endpoint == 'admin_rooms_page' %}class="active" aria-current="page"{% endif %}>Auction Rooms</a>
           <a role="menuitem" href="{{ url_for('admin_registered_players') }}"
              {% if request.endpoint == 'admin_registered_players' %}class="active" aria-current="page"{% endif %}>Registered Players</a>
+          <form class="more-logout-form" method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="more-logout-btn" type="submit" role="menuitem">
+              <svg class="logout-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+              Logout</button></form>
         </div>
       </div>
     {% else %}

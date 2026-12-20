@@ -27,7 +27,8 @@ nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
 nav.main form{display:inline;margin:0}
 nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px}
-/* "More" dropdown: logged-in header order pill (left) + Logout (middle) + hamburger (≡, rightmost) */
+/* "More" dropdown: logged-in header shows badge pill + hamburger (≡, rightmost) only;
+   Logout lives inside the dropdown, at the bottom after a divider. */
 .more-menu{position:relative}
 .more-btn{gap:6px}
 /* Hamburger (≡) More button — three white lines on navy, like the
@@ -59,6 +60,15 @@ nav.main .more-dropdown a{display:flex;align-items:center;min-height:44px;paddin
 nav.main .more-dropdown a:hover{background:#fff7ed;color:var(--orange-hover)}
 nav.main .more-dropdown a.active{background:var(--navy);color:#fff}
 nav.main .more-dropdown a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+nav.main .more-dropdown .more-logout-form{display:block;margin:8px 0 0;padding-top:8px;
+ border-top:1px solid var(--line)}
+nav.main .more-dropdown .more-logout-btn{display:flex;align-items:center;gap:10px;width:100%;
+ min-height:44px;padding:10px 14px;border:0;border-radius:8px;background:transparent;
+ color:#b91c1c;font:inherit;font-size:.95rem;font-weight:700;text-align:left;cursor:pointer}
+nav.main .more-dropdown .more-logout-btn:hover{background:#fef2f2;color:#991b1b}
+nav.main .more-dropdown .more-logout-btn:active{background:#fee2e2}
+nav.main .more-dropdown .more-logout-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+nav.main .more-dropdown .logout-icon{flex:none}
 @media(max-width:480px){.more-dropdown{right:0;left:auto;min-width:min(230px,86vw)}nav.main{gap:.55rem}}
 main{flex:1 0 auto;width:100%;max-width:var(--container);margin:0 auto;padding:16px}
 footer.site{background:var(--navy);color:#fff;text-align:center;font-size:13px;padding:16px;margin-top:auto}
@@ -643,7 +653,7 @@ footer.site{padding:18px max(16px,env(safe-area-inset-right))
 a,button{-webkit-tap-highlight-color:rgba(246,135,42,.25)}
 :focus-visible{outline:3px solid rgba(246,135,42,.65);outline-offset:2px}
 
-/* Header controls as one premium matching set (badge -> Logout -> ≡):
+/* Header controls as one premium matching set (badge -> ≡; Logout in More menu):
    same 44px height, pill radius, aligned, consistent 10px gap. */
 header.site .wrap{padding-left:max(20px,env(safe-area-inset-left));
  padding-right:max(20px,env(safe-area-inset-right))}
@@ -660,16 +670,6 @@ nav.main .user-pill{display:inline-flex;align-items:center;gap:8px;height:44px;
 nav.main .user-pill::before{content:"";width:8px;height:8px;border-radius:50%;
  flex:none;background:linear-gradient(135deg,#f6872a,#f5c518);
  box-shadow:0 0 0 3px rgba(246,135,42,.25)}
-header.site nav.main .logout-btn{height:44px;min-height:44px;padding:0 20px;
- border-radius:999px;border:1px solid rgba(255,255,255,.85);background:#fff;
- color:var(--navy);font-size:14.5px;font-weight:800;letter-spacing:.2px;
- box-shadow:0 6px 16px rgba(0,0,0,.22);
- transition:transform .15s ease,box-shadow .15s ease,background .15s ease,color .15s ease}
-header.site nav.main .logout-btn:hover{
- background:linear-gradient(135deg,#f6872a,#f05819);border-color:transparent;
- color:#fff;transform:translateY(-1px);box-shadow:0 10px 22px rgba(240,88,25,.45)}
-header.site nav.main .logout-btn:active{transform:translateY(0);background:#f05819;color:#fff}
-header.site nav.main .logout-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 header.site nav.main .hamburger-btn{width:48px;min-width:48px;height:44px;min-height:44px;
  border-radius:999px;border-color:rgba(255,255,255,.4);
  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px rgba(0,0,0,.18);
@@ -757,7 +757,6 @@ tbody tr:hover td:first-child{background:#fff7ed}
  nav.main{margin-left:auto;gap:8px}
  nav.main>a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
  nav.main .user-pill{height:42px;padding:0 12px;font-size:12.5px;max-width:128px}
- header.site nav.main .logout-btn{height:42px;min-height:42px;padding:0 15px;font-size:13.5px}
  header.site nav.main .hamburger-btn{width:46px;min-width:46px;height:42px;min-height:42px}
  .hero-dark{padding-left:16px;padding-right:16px}
  .login-hero-content{padding-left:16px;padding-right:16px}
@@ -779,7 +778,6 @@ tbody tr:hover td:first-child{background:#fff7ed}
  .brand{font-size:14px;flex-basis:132px}
  .logo-slot{width:36px;height:36px}
  nav.main .user-pill{max-width:96px;padding:0 10px}
- header.site nav.main .logout-btn{padding:0 12px}
  .hero-headline{font-size:28px}
  .hero-stats{gap:8px}
  .stat-card{padding:10px 4px}
