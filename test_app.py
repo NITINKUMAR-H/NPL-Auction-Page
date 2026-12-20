@@ -61,6 +61,16 @@ check("header brand fixed to left, nav right (full-width header)",
       b"header.site .wrap{max-width:none;width:100%;margin:0" in
       c.get("/static/css/style.css").data
       and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
+_css = c.get("/static/css/style.css").data
+check("hamburger color: navy-glass bg + white lines, orange hover/expanded "
+      "(specificity beats white .btn, no white square)",
+      b"header.site nav.main .hamburger-btn{" in _css
+      and b"background:rgba(255,255,255,.08)" in _css
+      and b"border:1px solid rgba(255,255,255,.35)" in _css
+      and b".hamburger-icon span{display:block;width:24px;height:3px;"
+          b"border-radius:2px;background:#fff}" in _css
+      and b'header.site nav.main .hamburger-btn[aria-expanded="true"]' in _css
+      and b"linear-gradient(135deg,#f6872a,#f05819)" in _css)
 _guest_home = c.get("/").data
 _guest_nav = _guest_home.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 check("guest home header: no Players/Pool/Reports, Register + Login visible",

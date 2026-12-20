@@ -31,16 +31,25 @@ nav.main .user-pill{font-size:13px;opacity:.95;background:rgba(255,255,255,.12);
 .more-menu{position:relative}
 .more-btn{gap:6px}
 /* Hamburger (≡) More button — three white lines on navy, like the
-   reference image; no visible "More" text, aria-label carries the name */
-.hamburger-btn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
- background:transparent;border-color:transparent;color:#fff;border-radius:8px}
-.hamburger-btn:hover{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
-.hamburger-btn:active{background:rgba(246,135,42,.25)}
-.hamburger-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-.hamburger-btn[aria-expanded="true"]{background:rgba(255,255,255,.14)}
+   reference image; no visible "More" text, aria-label carries the name.
+   Specificity note: this must beat the generic .btn rule further down
+   (white background), otherwise white lines sit on a white square. */
+header.site nav.main .hamburger-btn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+ background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);
+ color:#fff;border-radius:10px;box-shadow:none}
+header.site nav.main .hamburger-btn:hover{
+ background:linear-gradient(135deg,#f6872a,#f05819);
+ border-color:rgba(255,255,255,.55);color:#fff}
+header.site nav.main .hamburger-btn:active{background:#f05819;border-color:#f05819;color:#fff}
+header.site nav.main .hamburger-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+header.site nav.main .hamburger-btn[aria-expanded="true"]{
+ background:linear-gradient(135deg,#f6872a,#f05819);
+ border-color:rgba(255,255,255,.55);color:#fff}
 .hamburger-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
 .hamburger-icon span{display:block;width:24px;height:3px;border-radius:2px;background:#fff}
-.hamburger-btn:hover .hamburger-icon span{background:var(--orange)}
+header.site nav.main .hamburger-btn:hover .hamburger-icon span,
+header.site nav.main .hamburger-btn:active .hamburger-icon span,
+header.site nav.main .hamburger-btn[aria-expanded="true"] .hamburger-icon span{background:#fff}
 .more-dropdown{position:absolute;right:0;top:calc(100% + 10px);z-index:60;min-width:230px;
  background:#fff;border:1px solid var(--line);border-top:4px solid var(--orange);
  border-radius:12px;box-shadow:0 18px 40px rgba(14,36,85,.35);padding:8px}
