@@ -774,7 +774,6 @@ def login():
             session.clear()
             session["user_id"] = user["id"]
             session["csrf_token"] = secrets.token_hex(16)
-            flash(f"Welcome, {user['display_name'] or user['username']}.", "success")
             nxt = request.form.get("next") or ""
             if nxt.startswith("/") and not nxt.startswith("//"):
                 return redirect(nxt)
@@ -787,7 +786,6 @@ def login():
 @login_required
 def logout():
     session.clear()
-    flash("Logged out.", "success")
     return redirect(url_for("home"))
 
 

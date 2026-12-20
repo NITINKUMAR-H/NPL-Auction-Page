@@ -734,15 +734,22 @@ check("header controls premium set: badge dot + hamburger, Logout menu item 44px
 
 # Logout from inside More menu still clears the session
 _lo = auction.app.test_client()
-login(_lo, "cse", "branch123")
+_lo_login = login(_lo, "cse", "branch123")
+check("no trivial Welcome banner after login",
+      b"Welcome, " not in _lo_login.data)
+_bad = auction.app.test_client()
+check("login error flash still works",
+      b"Wrong username or password." in
+      post(_bad, "/login", {"username": "cse", "password": "wrong-pass"}).data)
 _lo_nav = _lo.get("/").data.split(b'<nav class="main">')[1].split(b"</nav>")[0]
 check("logout only in More menu (branch), session clears on logout",
       b"Logout" not in _lo_nav.split(b'id="more-dropdown"')[0]
       and b"Logout" in _lo_nav.split(b'id="more-dropdown"')[1])
 r = post(_lo, "/logout")
 _lo_after = _lo.get("/").data
-check("after logout: guest nav with Login, no Logout/pill",
-      b"Logged out." in r.data and b'href="/login"' in _lo_after
+check("after logout: no Logged out banner, guest nav with Login, no Logout/pill",
+      b"Logged out" not in r.data and b"Logged out" not in _lo_after
+      and b'href="/login"' in _lo_after
       and b"Logout" not in _lo_after and b"user-pill" not in _lo_after)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")
