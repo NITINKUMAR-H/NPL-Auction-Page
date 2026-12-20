@@ -309,35 +309,47 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
 .register-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .register-form .field-wrap input,.register-form .field-wrap select{padding-left:42px;min-height:50px;border-radius:10px;background:#fbfdff}
 .register-form .field-wrap input:focus,.register-form .field-wrap select:focus{outline:3px solid rgba(246,135,42,.35);border-color:var(--orange)}
-/* Player photo upload — premium navy/orange banner with selected,
-   drag-over and error states. The whole banner is the file-picker label. */
-.upload-box{position:relative;display:flex;align-items:center;gap:16px;margin:10px 0 0;padding:18px;border:2px dashed rgba(14,36,85,.38);border-radius:18px;background:linear-gradient(135deg,#fff 0%,#f8fbff 58%,#fff7ed 100%);box-shadow:0 10px 26px rgba(14,36,85,.08);cursor:pointer;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease}
-.upload-box:hover{border-color:var(--orange);background:linear-gradient(135deg,#fff 0%,#fff7ed 100%);box-shadow:0 14px 32px rgba(240,88,25,.16);transform:translateY(-1px)}
+/* Player photo upload — unique cricket player-card / ID frame.
+   Portrait frame on the left, details and navy select button on the
+   right. The whole card is the file-picker label; drag/drop lands on
+   the frame and highlights it. */
+.upload-box{position:relative;display:flex;align-items:stretch;gap:20px;margin:10px 0 0;padding:18px;border:1px solid #dbe3f2;border-radius:16px;background:#fff;box-shadow:0 12px 30px rgba(14,36,85,.1);cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.upload-box:hover{border-color:rgba(246,135,42,.65);box-shadow:0 16px 36px rgba(14,36,85,.14);transform:translateY(-1px)}
 .upload-box:focus-within{outline:3px solid rgba(246,135,42,.42);outline-offset:2px;border-color:var(--orange)}
-.upload-box.is-dragover{border-color:var(--orange);border-style:solid;background:#fff1e2;box-shadow:0 0 0 4px rgba(246,135,42,.18),0 16px 34px rgba(240,88,25,.2);transform:scale(1.01)}
-.upload-box.is-selected{border-color:rgba(22,163,74,.65);background:linear-gradient(135deg,#fff 0%,#f0fdf4 100%)}
-.upload-box.is-error{border-color:#dc2626;background:linear-gradient(135deg,#fff 0%,#fef2f2 100%)}
-.upload-media{position:relative;width:68px;height:68px;flex:none}
-.upload-icon{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,#2450a8 48%,var(--orange) 115%);box-shadow:0 10px 22px rgba(14,36,85,.28),inset 0 0 0 3px rgba(255,255,255,.28)}
-.upload-icon svg{width:34px;height:34px;fill:currentColor}
-.upload-preview{position:absolute;inset:0;width:68px;height:68px;object-fit:cover;border-radius:50%;border:3px solid #fff;outline:2px solid var(--orange);background:#fff;box-shadow:0 10px 22px rgba(14,36,85,.24);z-index:1}
+.upload-box.is-dragover{border-color:var(--orange);box-shadow:0 0 0 4px rgba(246,135,42,.18),0 18px 38px rgba(240,88,25,.18)}
+.upload-box.is-selected{border-color:rgba(22,163,74,.55)}
+.upload-box.is-error{border-color:#dc2626;background:#fffafa}
+.player-photo-frame{position:relative;width:132px;aspect-ratio:4/5;flex:none;overflow:hidden;border-radius:12px;background:linear-gradient(165deg,#17356e 0%,var(--navy) 58%,#0a1a3f 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 12px 24px rgba(14,36,85,.24)}
+.player-photo-frame::before,.player-photo-frame::after{content:"";position:absolute;z-index:3;width:26px;height:26px;pointer-events:none}
+.player-photo-frame::before{top:8px;left:8px;border-top:3px solid var(--orange);border-left:3px solid var(--orange);border-top-left-radius:7px}
+.player-photo-frame::after{right:8px;bottom:34px;border-right:3px solid var(--orange);border-bottom:3px solid var(--orange);border-bottom-right-radius:7px}
+.upload-box.is-dragover .player-photo-frame{box-shadow:inset 0 0 0 3px var(--orange),0 0 0 5px rgba(246,135,42,.22),0 14px 28px rgba(14,36,85,.28)}
+.upload-box.is-error .player-photo-frame{box-shadow:inset 0 0 0 3px #dc2626,0 12px 24px rgba(185,28,28,.2)}
+.player-photo-placeholder{position:absolute;inset:0 0 28px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 34%,rgba(255,255,255,.2),transparent 42%)}
+.player-photo-placeholder svg{width:88%;height:92%;fill:rgba(219,227,242,.9);filter:drop-shadow(0 8px 14px rgba(0,0,0,.28))}
+.upload-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;background:var(--navy);z-index:1}
 .upload-preview[hidden],.upload-success[hidden],.upload-file[hidden],.upload-error[hidden],.upload-hint[hidden],.upload-remove[hidden]{display:none}
-.upload-box.is-selected .upload-icon{visibility:hidden}
-.upload-success{position:absolute;right:-3px;bottom:-3px;z-index:2;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#16a34a;color:#fff;font-size:14px;font-weight:900;line-height:1;border:2px solid #fff;box-shadow:0 5px 12px rgba(22,163,74,.38)}
-.upload-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.4}
-.upload-text strong{color:var(--navy);font-size:1.05rem;line-height:1.25}
-.upload-text small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.upload-text .upload-hint{color:#8a5a19;font-weight:650}
-.upload-text .upload-file{color:#166534;font-weight:750}
-.upload-text .upload-error{color:#b91c1c;font-weight:750}
-.upload-actions{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:8px}
-.upload-btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f6872a,#f05819);color:#fff;font-size:13.5px;font-weight:800;border-radius:999px;padding:10px 17px;box-shadow:0 8px 18px rgba(240,88,25,.34);transition:transform .15s ease,box-shadow .15s ease,background .15s ease;white-space:nowrap}
-.upload-box:hover .upload-btn{background:linear-gradient(135deg,#f05819,#e04a12);box-shadow:0 11px 22px rgba(240,88,25,.4);transform:translateY(-1px)}
-.upload-remove{min-height:44px;border:1.5px solid #fecaca;border-radius:999px;background:#fff;color:#b91c1c;font:inherit;font-size:13px;font-weight:800;padding:8px 14px;cursor:pointer}
+.upload-box.is-selected .player-photo-placeholder{visibility:hidden}
+.player-photo-strip{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:7px 6px;background:rgba(10,26,63,.92);border-top:2px solid var(--orange);color:#fff;font-size:10px;font-weight:900;letter-spacing:1.6px;line-height:1;text-align:center;text-transform:uppercase}
+.upload-success{position:absolute;top:8px;right:8px;z-index:4;width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#16a34a;color:#fff;font-size:15px;font-weight:900;line-height:1;border:2px solid #fff;box-shadow:0 6px 14px rgba(22,163,74,.42)}
+.upload-text{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.4}
+.player-photo-eyebrow{color:var(--orange-hover);font-size:10.5px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase}
+.upload-text strong{color:var(--navy);font-size:1.22rem;line-height:1.25;margin:3px 0 10px}
+.player-photo-points{display:flex;flex-direction:column;gap:5px}
+.player-photo-points small{position:relative;padding-left:19px;color:#43536e;font-size:13.5px;font-weight:650}
+.player-photo-points small::before{content:"";position:absolute;left:1px;top:.48em;width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 3px rgba(246,135,42,.16)}
+.upload-text .upload-hint{margin-top:11px;color:var(--muted);font-size:13px}
+.upload-text .upload-file{margin-top:11px;color:#166534;font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.upload-text .upload-error{margin-top:10px;color:#b91c1c;font-size:13px;font-weight:800;overflow-wrap:anywhere}
+.upload-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:16px}
+.upload-btn{min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--navy);color:#fff;font-size:14px;font-weight:850;border:1px solid var(--navy);border-radius:10px;padding:10px 18px;box-shadow:0 9px 20px rgba(14,36,85,.24);transition:background .15s ease,transform .15s ease,box-shadow .15s ease;white-space:nowrap}
+.upload-btn svg{width:19px;height:19px;fill:currentColor;flex:none}
+.upload-box:hover .upload-btn{background:#17356e;box-shadow:0 12px 24px rgba(14,36,85,.3);transform:translateY(-1px)}
+.upload-remove{min-height:44px;border:1.5px solid #fecaca;border-radius:10px;background:#fff;color:#b91c1c;font:inherit;font-size:13px;font-weight:800;padding:8px 15px;cursor:pointer}
 .upload-remove:hover{background:#fef2f2;border-color:#fca5a5}
 .upload-remove:focus-visible{outline:3px solid rgba(220,38,38,.3);outline-offset:2px}
 .upload-input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media(prefers-reduced-motion:reduce){.upload-box,.upload-btn{transition:none}.upload-box:hover,.upload-box.is-dragover,.upload-box:hover .upload-btn{transform:none}}
+@media(prefers-reduced-motion:reduce){.upload-box,.upload-btn{transition:none}.upload-box:hover,.upload-box:hover .upload-btn{transform:none}}
 .player-card-form .payment-box{margin-top:14px;border-radius:14px}
 .player-card-form .payment-box h3{margin:0 0 8px;font-size:1.12rem;color:var(--navy)}
 .register-submit{width:100%;min-height:52px;margin-top:20px;border-radius:10px;font-size:1.02rem}
@@ -374,16 +386,20 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
 }
 @media(max-width:520px){.register-row{grid-template-columns:1fr;gap:0}}
 @media(max-width:520px){
- .upload-box{align-items:flex-start;flex-wrap:wrap;gap:13px;padding:16px}
- .upload-actions{flex:1 1 100%;flex-direction:row}
- .upload-btn{flex:1}
+ .upload-box{gap:15px;padding:15px}
+ .player-photo-frame{width:104px}
+ .upload-text strong{font-size:1.08rem}
+ .upload-actions{align-items:stretch}
+ .upload-btn{flex:1 1 100%}
+ .upload-remove{flex:1 1 100%}
 }
 @media(max-width:380px){
  .register-banner-headline{font-size:30px}.player-card-form{padding:22px 16px 18px}
- .upload-box{gap:12px;padding:14px;border-radius:16px}
- .upload-media,.upload-icon,.upload-preview{width:58px;height:58px}
- .upload-icon svg{width:29px;height:29px}
- .upload-text strong{font-size:1rem}
+ .upload-box{gap:12px;padding:13px}
+ .player-photo-frame{width:88px;border-radius:10px}
+ .player-photo-strip{font-size:8.5px;letter-spacing:1.1px;padding:6px 3px}
+ .upload-text strong{font-size:1rem;margin-bottom:8px}
+ .player-photo-points small{font-size:12.5px}
  .upload-btn{padding:10px 12px}
 }
 .required-mark{color:#b91c1c;font-weight:800}
@@ -782,7 +798,6 @@ tbody tr:hover td:first-child{background:#fff7ed}
  .branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .check-row{align-items:flex-start}
  .check-row input{width:24px;height:24px;margin-top:1px}
- .upload-box{min-height:104px}
  .login-panel{padding-left:16px;padding-right:16px}
  .register-wrap{width:calc(100% - 32px)}
  .auction-header{padding:16px}
@@ -837,6 +852,10 @@ tbody tr:hover td:first-child{background:#fff7ed}
  .login-card{padding:20px 14px 16px}
  .register-wrap{width:calc(100% - 24px)}
  .player-card-form{padding:20px 14px 16px}
+ .upload-box{flex-direction:column;align-items:center;text-align:center}
+ .player-photo-frame{width:118px}
+ .upload-text{align-items:center;width:100%}
+ .player-photo-points{align-items:flex-start;text-align:left}
  .upload-actions{width:100%}
  .upload-btn{min-height:44px}
  .players-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
