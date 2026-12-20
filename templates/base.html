@@ -70,6 +70,8 @@
              {% if request.endpoint == 'reports' %}class="active" aria-current="page"{% endif %}>Reports &amp; History</a>
           <a role="menuitem" href="{{ url_for('admin_dashboard') }}"
              {% if request.endpoint == 'admin_dashboard' %}class="active" aria-current="page"{% endif %}>Admin Dashboard</a>
+          <a role="menuitem" href="{{ url_for('admin_rooms_page') }}"
+             {% if request.endpoint == 'admin_rooms_page' %}class="active" aria-current="page"{% endif %}>Auction Rooms</a>
           <a role="menuitem" href="{{ url_for('admin_registered_players') }}"
              {% if request.endpoint == 'admin_registered_players' %}class="active" aria-current="page"{% endif %}>Registered Players</a>
         </div>

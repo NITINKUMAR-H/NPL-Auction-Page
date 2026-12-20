@@ -85,7 +85,7 @@ SECRET_KEY="a-long-random-secret" python app.py
    registration. **Only fee-verified players enter the Players Pool and the
    auction room pool**; pending and rejected players do not. The home
    "Registered Players" count is the fee-verified count.
-4. **Only the admin creates a room** (Admin Dashboard → Create Auction Room):
+4. **Only the admin creates a room** (More menu (≡) → Auction Rooms → Create Auction Room):
    room name, purse per branch (points), rules text. All fee-verified
    players are added to the pool in registration order, so verify payments
    first, then create the room.

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Auction Rooms · Nagarjuna Premier League{% endblock %}
+{% block content %}
+<h1>Auction Rooms</h1>
+<p class="muted">Only the admin can create a room. The admin watches only — no team,
+   no bid button, and bids cannot be edited by anyone. The admin can stop the auction any time.</p>
+
+<section class="card"><h2>Create Auction Room</h2>
+<form method="post" action="{{ url_for('admin_create_room') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="name">Room name</label>
+  <input id="name" name="name" required placeholder="e.g. NCET Premier League Auction 2026">
+  <label for="purse">Purse per branch (points)</label>
+  <input id="purse" name="purse" type="number" min="1" value="10000" required>
+  <label for="rules_text">Auction rules (shown first when the auction starts)</label>
+  <textarea id="rules_text" name="rules_text" rows="5">{{ default_rules }}</textarea>
+  <p class="muted">Only fee-verified players are added to the room pool, in registration order.
+     Verify fee payments first, then create the room.</p>
+  <button class="btn btn-primary" type="submit">Create Room</button>
+</form></section>
+
+<h2>Rooms</h2>
+{% if rooms %}<div class="table-wrap"><table>
+<tr><th>Room</th><th>Status</th><th>Purse</th><th></th></tr>
+{% for room in rooms %}<tr><td><strong>{{ room.name }}</strong></td><td>{{ room.status }}</td>
+<td>{{ room.purse }}</td>
+<td><a class="btn btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Lobby</a>
+    <a class="btn btn-navy btn-small" href="{{ url_for('live_auction', room_id=room.id) }}">Live (watch)</a>
+    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">No rooms yet.</p>{% endif %}
+{% endblock %}

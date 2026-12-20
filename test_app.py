@@ -154,11 +154,26 @@ check("fee setting saved (blank = to be confirmed)", b"amount to be confirmed" i
 r = post(c, "/admin/players/1/base-price", {"base_price": "500"})
 check("admin edits base price in pool", b"Base price updated" in r.data)
 
-# Only admin can create a room: form is admin-only, guests are blocked
+# Admin Dashboard keeps only counts / Registered Players / base price / fee;
+# Create Auction Room + Rooms list moved to the Auction Rooms page.
 r = c.get("/admin")
-check("create room form visible to admin only (dashboard)",
-      b"Create Auction Room" in r.data and b'action="/admin/rooms"' in r.data
-      and b">Create Room</button>" in r.data)
+check("admin dashboard only counts, registered players, base price, fee",
+      b"Registered players" in r.data and b"fee-verified" in r.data
+      and b"View Registered Players" in r.data
+      and b"Player Base Price" in r.data and b"Registration Fee" in r.data
+      and b"Create Auction Room" not in r.data
+      and b'action="/admin/rooms"' not in r.data
+      and b">Create Room</button>" not in r.data
+      and b"<h2>Rooms</h2>" not in r.data and b"No rooms yet." not in r.data)
+r = c.get("/admin/manage-rooms")
+check("auction rooms page has create form + rooms list (admin)",
+      b"Auction Rooms" in r.data and b"Create Auction Room" in r.data
+      and b'action="/admin/rooms"' in r.data
+      and b">Create Room</button>" in r.data
+      and b"<h2>Rooms</h2>" in r.data and b"No rooms yet." in r.data
+      and b'href="/admin/manage-rooms"' in r.data and b">Auction Rooms</a>" in r.data)
+
+# Only admin can create a room: form is admin-only, guests are blocked
 g = auction.app.test_client()
 _guest_pages = b"".join(g.get(p).data for p in
                         ("/", "/auctions", "/players", "/all-players",
@@ -167,7 +182,12 @@ check("guest pages have no create-room UI",
       b"Create Auction Room" not in _guest_pages
       and b">Create Room</button>" not in _guest_pages
       and b'action="/admin/rooms"' not in _guest_pages
-      and b'href="/admin/rooms"' not in _guest_pages)
+      and b'href="/admin/rooms"' not in _guest_pages
+      and b'href="/admin/manage-rooms"' not in _guest_pages
+      and b">Auction Rooms</a>" not in _guest_pages)
+r = g.get("/admin/manage-rooms", follow_redirects=True)
+check("guest cannot open auction rooms page (login required)",
+      b"Please log in first" in r.data and b"Create Auction Room" not in r.data)
 r = post(g, "/admin/rooms", {"name": "Guest Forbidden Room", "purse": "10000",
                              "rules_text": "Guest rules"})
 check("guest cannot create room (login required, no room created)",
@@ -207,10 +227,13 @@ check("department pages + More menu have no create-room UI",
       and b">Create Room</button>" not in _branch_pages
       and b'action="/admin/rooms"' not in _branch_pages
       and b'href="/admin/rooms"' not in _branch_pages
+      and b'href="/admin/manage-rooms"' not in _branch_pages
+      and b">Auction Rooms</a>" not in _branch_pages
       and b"Admin Dashboard" not in _branch_pages)
 r = b.get("/admin", follow_redirects=False)
-check("department cannot open admin dashboard/create-room page (403)",
-      r.status_code == 403)
+check("department cannot open admin dashboard (403)", r.status_code == 403)
+r = b.get("/admin/manage-rooms", follow_redirects=False)
+check("department cannot open auction rooms page (403)", r.status_code == 403)
 r = post(b, "/admin/rooms", {"name": "Branch Forbidden Room", "purse": "100",
                              "rules_text": "Branch rules"})
 check("non-admin cannot create room (403, no room created)",
@@ -252,7 +275,8 @@ check("admin header order: Admin pill left, Logout middle, hamburger right, link
       and b'class="user-pill">Admin</span>' in _nav and b"Logout" in _nav
       and all(x in _dropdown for x in
               [b"Home", b"Auctions", b"Players Pool", b"Reports &amp; History",
-               b"Admin Dashboard", b"Registered Players"])
+               b"Admin Dashboard", b"Auction Rooms", b"Registered Players"])
+      and b'href="/admin/manage-rooms"' in _dropdown
       and b'href="/all-players"' in _dropdown and b">Players</a>" in _dropdown
       and b"Register as Player" not in _nav
       and _nav.index(b"Admin Dashboard") > _nav.index(b'id="more-dropdown"')

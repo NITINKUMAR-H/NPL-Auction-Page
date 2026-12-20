@@ -978,8 +978,12 @@ def my_squad():
 @app.route("/admin")
 @admin_required
 def admin_dashboard():
+    """Counts, Registered Players link, base price and fee settings only.
+
+    Creating rooms and the rooms list live on the separate Auction Rooms
+    page (/admin/manage-rooms), reached from the admin More menu.
+    """
     db = get_db()
-    rooms = db.execute("SELECT * FROM rooms ORDER BY id DESC").fetchall()
     counts = {
         "players": db.execute("SELECT COUNT(*) c FROM players").fetchone()["c"],
         "verified_players": db.execute(
@@ -987,12 +991,20 @@ def admin_dashboard():
         "pending_players": db.execute(
             "SELECT COUNT(*) c FROM players WHERE fee_status IN"
             " ('pending','paid_pending_verification')").fetchone()["c"],
-        "rooms": len(rooms),
+        "rooms": db.execute("SELECT COUNT(*) c FROM rooms").fetchone()["c"],
         "branches": db.execute("SELECT COUNT(*) c FROM users WHERE role='branch'").fetchone()["c"],
     }
-    return render_template("admin_dashboard.html", rooms=rooms, counts=counts,
-                           default_rules=DEFAULT_RULES,
+    return render_template("admin_dashboard.html", counts=counts,
                            global_base_price=global_base_price(db))
+
+
+@app.route("/admin/manage-rooms")
+@admin_required
+def admin_rooms_page():
+    """Auction Rooms page: create a room + rooms list. Admin only."""
+    rooms = get_db().execute("SELECT * FROM rooms ORDER BY id DESC").fetchall()
+    return render_template("admin_rooms.html", rooms=rooms,
+                           default_rules=DEFAULT_RULES)
 
 
 @app.route("/admin/registered-players")
@@ -1264,10 +1276,10 @@ def admin_create_room():
             raise ValueError
     except ValueError:
         flash("Purse must be a positive number of points.", "error")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_rooms_page"))
     if len(name) < 2:
         flash("Give the room a name.", "error")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_rooms_page"))
     db = get_db()
     cur = db.execute("INSERT INTO rooms(name,purse,rules_text) VALUES(?,?,?)",
                      (name, purse, rules_text))
