@@ -172,6 +172,20 @@ check("auction rooms page has create form + rooms list (admin)",
       and b">Create Room</button>" in r.data
       and b"<h2>Rooms</h2>" in r.data and b"No rooms yet." in r.data
       and b'href="/admin/manage-rooms"' in r.data and b">Auction Rooms</a>" in r.data)
+_admin_css = c.get("/static/css/style.css").data
+r = c.get("/admin")
+check("admin dashboard base price + fee side by side grid",
+      b'class="admin-two-col"' in r.data
+      and r.data.index(b'class="admin-two-col"') < r.data.index(b"Player Base Price")
+          < r.data.index(b"Registration Fee")
+      and b".admin-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))" in _admin_css
+      and b"@media(max-width:860px){.admin-two-col,.admin-rooms-layout{grid-template-columns:1fr}}" in _admin_css)
+r = c.get("/admin/manage-rooms")
+check("auction rooms create form + rooms list side by side grid",
+      b'class="admin-two-col admin-rooms-layout"' in r.data
+      and b'class="card admin-rooms-list"' in r.data
+      and r.data.index(b"Create Auction Room") < r.data.index(b"<h2>Rooms</h2>")
+      and b".admin-rooms-layout{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)" in _admin_css)
 
 # Only admin can create a room: form is admin-only, guests are blocked
 g = auction.app.test_client()
