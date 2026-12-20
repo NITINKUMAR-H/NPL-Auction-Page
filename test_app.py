@@ -122,6 +122,28 @@ check("register two-step: details panel first, fee panel second, Next/Back",
       and b'data-step-indicator="1"' in r.data
       and b'data-step-indicator="2"' in r.data
       and b"Two simple steps" in r.data)
+_upload_css = c.get("/static/css/style.css").data
+check("register photo upload banner: premium design + states + drag/drop",
+      b'id="photoUploadBox"' in r.data and b"Upload your photo" in r.data
+      and b"PNG, JPG, WEBP or GIF" in r.data and b"Max 2 MB" in r.data
+      and b"Tap to choose or drag" in r.data and b'id="photoBrowse"' in r.data
+      and b"Choose photo" in r.data and b'id="photoRemove"' in r.data
+      and b'id="photoSuccess"' in r.data and b'id="photoError"' in r.data
+      and b'name="photo"' in r.data
+      and b'accept="image/png,image/jpeg,image/webp,image/gif"' in r.data
+      and b"Change photo" in r.data and b"Choose again" in r.data
+      and b"formatFileSize" in r.data and b"is-dragover" in r.data
+      and b"DataTransfer" in r.data
+      and b".upload-box{position:relative" in _upload_css
+      and b"border:2px dashed rgba(14,36,85,.38)" in _upload_css
+      and b".upload-box.is-dragover" in _upload_css
+      and b".upload-box.is-selected" in _upload_css
+      and b".upload-box.is-error" in _upload_css
+      and b"linear-gradient(135deg,var(--navy) 0%,#2450a8 48%,var(--orange) 115%)" in _upload_css
+      and b".upload-btn{min-height:44px" in _upload_css
+      and b"background:linear-gradient(135deg,#f6872a,#f05819)" in _upload_css
+      and b"@media(max-width:520px)" in _upload_css
+      and b".upload-actions{flex:1 1 100%;flex-direction:row}" in _upload_css)
 for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24CS002"),
                                  ("Test Three", "1NC24CS003")], start=1):
     data = {"name": name, "usn": usn, "gmail": f"test{i}@gmail.com", "role": "Batsman",

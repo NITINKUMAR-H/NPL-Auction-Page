@@ -309,16 +309,35 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
 .register-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .register-form .field-wrap input,.register-form .field-wrap select{padding-left:42px;min-height:50px;border-radius:10px;background:#fbfdff}
 .register-form .field-wrap input:focus,.register-form .field-wrap select:focus{outline:3px solid rgba(246,135,42,.35);border-color:var(--orange)}
-.upload-box{display:flex;align-items:center;gap:12px;margin:10px 0 0;padding:12px;border:1.5px dashed rgba(246,135,42,.75);border-radius:12px;background:#fff7ed;cursor:pointer;transition:border-color .15s ease,background .15s ease}
-.upload-box:hover{background:#ffedd5;border-color:var(--orange)}
-.upload-box:focus-within{outline:3px solid rgba(246,135,42,.35);border-color:var(--orange)}
-.upload-icon{font-size:22px;flex:none}
-.upload-preview{width:52px;height:52px;object-fit:cover;border-radius:10px;border:2px solid var(--orange);flex:none;background:#fff}
-.upload-text{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.upload-text strong{color:var(--navy);font-size:.98rem}
-.upload-text small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
-.upload-btn{flex:none;background:var(--navy);color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:8px 13px}
+/* Player photo upload — premium navy/orange banner with selected,
+   drag-over and error states. The whole banner is the file-picker label. */
+.upload-box{position:relative;display:flex;align-items:center;gap:16px;margin:10px 0 0;padding:18px;border:2px dashed rgba(14,36,85,.38);border-radius:18px;background:linear-gradient(135deg,#fff 0%,#f8fbff 58%,#fff7ed 100%);box-shadow:0 10px 26px rgba(14,36,85,.08);cursor:pointer;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease}
+.upload-box:hover{border-color:var(--orange);background:linear-gradient(135deg,#fff 0%,#fff7ed 100%);box-shadow:0 14px 32px rgba(240,88,25,.16);transform:translateY(-1px)}
+.upload-box:focus-within{outline:3px solid rgba(246,135,42,.42);outline-offset:2px;border-color:var(--orange)}
+.upload-box.is-dragover{border-color:var(--orange);border-style:solid;background:#fff1e2;box-shadow:0 0 0 4px rgba(246,135,42,.18),0 16px 34px rgba(240,88,25,.2);transform:scale(1.01)}
+.upload-box.is-selected{border-color:rgba(22,163,74,.65);background:linear-gradient(135deg,#fff 0%,#f0fdf4 100%)}
+.upload-box.is-error{border-color:#dc2626;background:linear-gradient(135deg,#fff 0%,#fef2f2 100%)}
+.upload-media{position:relative;width:68px;height:68px;flex:none}
+.upload-icon{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,#2450a8 48%,var(--orange) 115%);box-shadow:0 10px 22px rgba(14,36,85,.28),inset 0 0 0 3px rgba(255,255,255,.28)}
+.upload-icon svg{width:34px;height:34px;fill:currentColor}
+.upload-preview{position:absolute;inset:0;width:68px;height:68px;object-fit:cover;border-radius:50%;border:3px solid #fff;outline:2px solid var(--orange);background:#fff;box-shadow:0 10px 22px rgba(14,36,85,.24);z-index:1}
+.upload-preview[hidden],.upload-success[hidden],.upload-file[hidden],.upload-error[hidden],.upload-hint[hidden],.upload-remove[hidden]{display:none}
+.upload-box.is-selected .upload-icon{visibility:hidden}
+.upload-success{position:absolute;right:-3px;bottom:-3px;z-index:2;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#16a34a;color:#fff;font-size:14px;font-weight:900;line-height:1;border:2px solid #fff;box-shadow:0 5px 12px rgba(22,163,74,.38)}
+.upload-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.4}
+.upload-text strong{color:var(--navy);font-size:1.05rem;line-height:1.25}
+.upload-text small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.upload-text .upload-hint{color:#8a5a19;font-weight:650}
+.upload-text .upload-file{color:#166534;font-weight:750}
+.upload-text .upload-error{color:#b91c1c;font-weight:750}
+.upload-actions{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.upload-btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f6872a,#f05819);color:#fff;font-size:13.5px;font-weight:800;border-radius:999px;padding:10px 17px;box-shadow:0 8px 18px rgba(240,88,25,.34);transition:transform .15s ease,box-shadow .15s ease,background .15s ease;white-space:nowrap}
+.upload-box:hover .upload-btn{background:linear-gradient(135deg,#f05819,#e04a12);box-shadow:0 11px 22px rgba(240,88,25,.4);transform:translateY(-1px)}
+.upload-remove{min-height:44px;border:1.5px solid #fecaca;border-radius:999px;background:#fff;color:#b91c1c;font:inherit;font-size:13px;font-weight:800;padding:8px 14px;cursor:pointer}
+.upload-remove:hover{background:#fef2f2;border-color:#fca5a5}
+.upload-remove:focus-visible{outline:3px solid rgba(220,38,38,.3);outline-offset:2px}
 .upload-input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.upload-box,.upload-btn{transition:none}.upload-box:hover,.upload-box.is-dragover,.upload-box:hover .upload-btn{transform:none}}
 .player-card-form .payment-box{margin-top:14px;border-radius:14px}
 .player-card-form .payment-box h3{margin:0 0 8px;font-size:1.12rem;color:var(--navy)}
 .register-submit{width:100%;min-height:52px;margin-top:20px;border-radius:10px;font-size:1.02rem}
@@ -354,7 +373,19 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
  .player-card-form{padding:24px 20px 20px}
 }
 @media(max-width:520px){.register-row{grid-template-columns:1fr;gap:0}}
-@media(max-width:380px){.register-banner-headline{font-size:30px}.player-card-form{padding:22px 16px 18px}.upload-btn{padding:8px 10px}}
+@media(max-width:520px){
+ .upload-box{align-items:flex-start;flex-wrap:wrap;gap:13px;padding:16px}
+ .upload-actions{flex:1 1 100%;flex-direction:row}
+ .upload-btn{flex:1}
+}
+@media(max-width:380px){
+ .register-banner-headline{font-size:30px}.player-card-form{padding:22px 16px 18px}
+ .upload-box{gap:12px;padding:14px;border-radius:16px}
+ .upload-media,.upload-icon,.upload-preview{width:58px;height:58px}
+ .upload-icon svg{width:29px;height:29px}
+ .upload-text strong{font-size:1rem}
+ .upload-btn{padding:10px 12px}
+}
 .required-mark{color:#b91c1c;font-weight:800}
 .form-step em.required-mark{font-style:normal;font-size:12px;letter-spacing:.4px;text-transform:uppercase;background:#fef2f2;border:1px solid #fecaca;border-radius:999px;padding:3px 9px}
 .player-card-form .entry-fee-pending{background:#fff7ed}
@@ -751,7 +782,7 @@ tbody tr:hover td:first-child{background:#fff7ed}
  .branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .check-row{align-items:flex-start}
  .check-row input{width:24px;height:24px;margin-top:1px}
- .upload-box{flex-wrap:wrap}
+ .upload-box{min-height:104px}
  .login-panel{padding-left:16px;padding-right:16px}
  .register-wrap{width:calc(100% - 32px)}
  .auction-header{padding:16px}
@@ -806,7 +837,8 @@ tbody tr:hover td:first-child{background:#fff7ed}
  .login-card{padding:20px 14px 16px}
  .register-wrap{width:calc(100% - 24px)}
  .player-card-form{padding:20px 14px 16px}
- .upload-btn{width:100%;text-align:center;padding:10px}
+ .upload-actions{width:100%}
+ .upload-btn{min-height:44px}
  .players-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
  .player-tile{padding:13px 7px 12px}
  .player-tile-photo{width:72px;height:72px}

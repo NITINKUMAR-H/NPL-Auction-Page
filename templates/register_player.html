@@ -95,17 +95,29 @@
                      value="{{ form.get('gmail','') }}" placeholder="Enter Gmail">
             </div>
             <p class="form-substep">Your Photo</p>
-            <label class="upload-box" for="photo">
-              <img class="upload-preview" id="photoPreview" alt="" hidden>
-              <span class="upload-icon" aria-hidden="true">&#128247;</span>
-              <span class="upload-text">
-                <strong id="photoLabel">Choose photo</strong>
-                <small id="photoName">PNG / JPG / WEBP / GIF, max 2 MB</small>
+            <label class="upload-box" id="photoUploadBox" for="photo">
+              <span class="upload-media" aria-hidden="true">
+                <img class="upload-preview" id="photoPreview" alt="" hidden>
+                <span class="upload-icon">
+                  <svg viewBox="0 0 24 24" focusable="false"><path d="M9 3.5 7.7 5.8H5a2.5 2.5 0 0 0-2.5 2.5v9.2A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V8.3A2.5 2.5 0 0 0 19 5.8h-2.7L15 3.5H9Zm3 13.7a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8Zm0-2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z"/></svg>
+                </span>
+                <span class="upload-success" id="photoSuccess" hidden>&#10003;</span>
               </span>
-              <span class="upload-btn" aria-hidden="true">Browse</span>
+              <span class="upload-text">
+                <strong id="photoLabel">Upload your photo</strong>
+                <small id="photoMeta">PNG, JPG, WEBP or GIF &middot; Max 2 MB</small>
+                <small class="upload-hint" id="photoHint">Tap to choose or drag &amp; drop your photo here</small>
+                <small class="upload-file" id="photoName" hidden></small>
+                <small class="upload-error" id="photoError" role="alert" aria-live="polite" hidden></small>
+              </span>
+              <span class="upload-actions">
+                <span class="upload-btn" id="photoBrowse" aria-hidden="true">Choose photo</span>
+                <button class="upload-remove" id="photoRemove" type="button" hidden>Remove</button>
+              </span>
+              <input class="upload-input" id="photo" name="photo" type="file"
+                     accept="image/png,image/jpeg,image/webp,image/gif"
+                     aria-describedby="photoMeta photoHint photoError">
             </label>
-            <input class="upload-input" id="photo" name="photo" type="file"
-                   accept="image/png,image/jpeg,image/webp,image/gif">
             <div class="step-error" id="step1Error" role="alert" aria-live="polite" hidden></div>
             <button class="btn btn-primary register-next" type="button" id="toFeeStep" hidden>Next: Entry Fee</button>
           </section>
@@ -183,25 +195,146 @@
 (function () {
   var form = document.getElementById('registerForm');
   var input = document.getElementById('photo');
+  var uploadBox = document.getElementById('photoUploadBox');
   var preview = document.getElementById('photoPreview');
   var label = document.getElementById('photoLabel');
   var nameEl = document.getElementById('photoName');
-  if (input && preview && label && nameEl) {
-    input.addEventListener('change', function () {
-      var file = input.files && input.files[0];
-      if (!file) {
+  var hintEl = document.getElementById('photoHint');
+  var errorEl = document.getElementById('photoError');
+  var browseEl = document.getElementById('photoBrowse');
+  var removeBtn = document.getElementById('photoRemove');
+  var successEl = document.getElementById('photoSuccess');
+  var previewUrl = '';
+
+  function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
+  }
+
+  function photoFileError(file) {
+    if (!file) return '';
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].indexOf(ext) === -1) {
+      return 'Photo must be a PNG, JPG, JPEG, WEBP or GIF image.';
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      return 'Photo is too large — max 2 MB.';
+    }
+    return '';
+  }
+
+  function clearPreviewUrl() {
+    if (previewUrl && window.URL && URL.revokeObjectURL) {
+      URL.revokeObjectURL(previewUrl);
+    }
+    previewUrl = '';
+  }
+
+  function resetPhoto() {
+    clearPreviewUrl();
+    if (preview) {
+      preview.hidden = true;
+      preview.removeAttribute('src');
+    }
+    if (uploadBox) uploadBox.classList.remove('is-selected', 'is-error', 'is-dragover');
+    if (label) label.textContent = 'Upload your photo';
+    if (hintEl) {
+      hintEl.textContent = 'Tap to choose or drag & drop your photo here';
+      hintEl.hidden = false;
+    }
+    if (nameEl) {
+      nameEl.textContent = '';
+      nameEl.hidden = true;
+    }
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.hidden = true;
+    }
+    if (browseEl) browseEl.textContent = 'Choose photo';
+    if (removeBtn) removeBtn.hidden = true;
+    if (successEl) successEl.hidden = true;
+  }
+
+  function updatePhoto() {
+    var file = input && input.files && input.files[0];
+    if (!file) {
+      resetPhoto();
+      return;
+    }
+    var error = photoFileError(file);
+    clearPreviewUrl();
+    if (uploadBox) {
+      uploadBox.classList.toggle('is-selected', !error);
+      uploadBox.classList.toggle('is-error', Boolean(error));
+      uploadBox.classList.remove('is-dragover');
+    }
+    if (label) label.textContent = error ? 'Photo not accepted' : 'Photo selected';
+    if (hintEl) hintEl.hidden = true;
+    if (nameEl) {
+      nameEl.textContent = file.name + ' · ' + formatFileSize(file.size);
+      nameEl.hidden = false;
+    }
+    if (errorEl) {
+      errorEl.textContent = error;
+      errorEl.hidden = !error;
+    }
+    if (browseEl) browseEl.textContent = error ? 'Choose again' : 'Change photo';
+    if (removeBtn) removeBtn.hidden = false;
+    if (successEl) successEl.hidden = Boolean(error);
+    if (preview) {
+      if (!error && window.URL && URL.createObjectURL) {
+        previewUrl = URL.createObjectURL(file);
+        preview.src = previewUrl;
+        preview.hidden = false;
+      } else {
         preview.hidden = true;
         preview.removeAttribute('src');
-        label.textContent = 'Choose photo';
-        nameEl.textContent = 'PNG / JPG / WEBP / GIF, max 2 MB';
-        return;
       }
-      label.textContent = 'Photo selected';
-      nameEl.textContent = file.name;
-      if (window.URL && URL.createObjectURL) {
-        preview.src = URL.createObjectURL(file);
-        preview.hidden = false;
+    }
+  }
+
+  if (input) input.addEventListener('change', updatePhoto);
+  if (removeBtn) {
+    removeBtn.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (input) input.value = '';
+      resetPhoto();
+      if (input) input.focus();
+    });
+  }
+  if (uploadBox && input) {
+    ['dragenter', 'dragover'].forEach(function (eventName) {
+      uploadBox.addEventListener(eventName, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        uploadBox.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'dragend'].forEach(function (eventName) {
+      uploadBox.addEventListener(eventName, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!uploadBox.contains(event.relatedTarget)) {
+          uploadBox.classList.remove('is-dragover');
+        }
+      });
+    });
+    uploadBox.addEventListener('drop', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      uploadBox.classList.remove('is-dragover');
+      var files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      try {
+        var transfer = new DataTransfer();
+        transfer.items.add(files[0]);
+        input.files = transfer.files;
+      } catch (err) {
+        input.files = files;
       }
+      updatePhoto();
     });
   }
   if (!form) return;
@@ -258,16 +391,7 @@
       return 'Enter a valid Gmail address (ending in @gmail.com).';
     }
     var file = input && input.files && input.files[0];
-    if (file) {
-      var ext = (file.name.split('.').pop() || '').toLowerCase();
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].indexOf(ext) === -1) {
-        return 'Photo must be a PNG, JPG, JPEG, WEBP or GIF image.';
-      }
-      if (file.size > 2 * 1024 * 1024) {
-        return 'Photo is too large — max 2 MB.';
-      }
-    }
-    return '';
+    return photoFileError(file);
   }
 
   function showError(message) {
