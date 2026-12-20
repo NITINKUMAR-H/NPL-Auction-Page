@@ -123,36 +123,35 @@ check("register two-step: details panel first, fee panel second, Next/Back",
       and b'data-step-indicator="2"' in r.data
       and b"Two simple steps" in r.data)
 _upload_css = c.get("/static/css/style.css").data
-check("register photo upload: unique player-card frame + states + drag/drop",
-      b'id="photoUploadBox"' in r.data and b"player-photo-upload" in r.data
-      and b"player-photo-frame" in r.data and b"player-photo-placeholder" in r.data
-      and b"Player Photo" in r.data and b"NPL Player Card" in r.data
-      and b"Add your player photo" in r.data and b"Clear face photo" in r.data
-      and b"PNG, JPG, WEBP or GIF" in r.data and b"Maximum size 2 MB" in r.data
-      and b"Drag &amp; drop your photo onto the frame" in r.data
-      and b'id="photoBrowse"' in r.data and b'id="photoBrowseText"' in r.data
-      and b"Select Photo" in r.data and b'id="photoRemove"' in r.data
-      and b'id="photoSuccess"' in r.data and b'id="photoError"' in r.data
+check("register photo upload: original choose photo banner + states",
+      b'id="photoUploadBox"' in r.data and b'class="upload-box"' in r.data
+      and b'class="upload-icon"' in r.data
+      and b"Choose photo" in r.data
+      and b"PNG / JPG / WEBP / GIF, max 2 MB" in r.data
+      and b'id="photoBrowse"' in r.data and b'id="photoBrowseText">Browse<' in r.data
+      and b'id="photoPreview"' in r.data and b'id="photoRemove"' in r.data
+      and b'id="photoError"' in r.data
       and b'name="photo"' in r.data
       and b'accept="image/png,image/jpeg,image/webp,image/gif"' in r.data
-      and b"Change photo" in r.data and b"Choose again" in r.data
       and b"formatFileSize" in r.data and b"is-dragover" in r.data
       and b"DataTransfer" in r.data
-      and b"Upload your photo" not in r.data and b"Choose photo" not in r.data
-      and b".player-photo-frame{position:relative;width:132px;aspect-ratio:4/5" in _upload_css
-      and b".player-photo-frame::before" in _upload_css
-      and b".player-photo-strip{" in _upload_css
-      and b".upload-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover" in _upload_css
-      and b".upload-box.is-dragover .player-photo-frame" in _upload_css
+      and b"NPL Player Card" not in r.data and b"Player Photo" not in r.data
+      and b"Add your player photo" not in r.data
+      and b"Upload your photo" not in r.data and b"Select Photo" not in r.data
+      and b"player-photo-frame" not in r.data
+      and b".upload-box{position:relative;display:flex;align-items:center;gap:14px" in _upload_css
+      and b"border:2px dashed rgba(246,135,42,.75)" in _upload_css
+      and b"background:#fff7ed" in _upload_css
+      and b".upload-icon{" in _upload_css
+      and b".upload-preview{flex:none;width:52px;height:52px;object-fit:cover" in _upload_css
       and b".upload-box.is-selected" in _upload_css
-      and b".upload-box.is-error .player-photo-frame" in _upload_css
-      and b".upload-btn{min-height:46px" in _upload_css
+      and b".upload-box.is-error" in _upload_css
+      and b".upload-btn{min-height:44px" in _upload_css
       and b"background:var(--navy)" in _upload_css
-      and b"border:2px dashed" not in _upload_css
-      and b".upload-icon" not in _upload_css
+      and b".player-photo-frame" not in _upload_css
+      and b".player-photo-strip" not in _upload_css
       and b"@media(max-width:520px)" in _upload_css
-      and b".player-photo-frame{width:104px}" in _upload_css
-      and b".upload-box{flex-direction:column;align-items:center" in _upload_css)
+      and b".upload-box{flex-wrap:wrap}" in _upload_css)
 for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24CS002"),
                                  ("Test Three", "1NC24CS003")], start=1):
     data = {"name": name, "usn": usn, "gmail": f"test{i}@gmail.com", "role": "Batsman",
