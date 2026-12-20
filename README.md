@@ -69,9 +69,11 @@ SECRET_KEY="a-long-random-secret" python app.py
    page shows "amount to be confirmed by admin" and registrations are saved
    as fee-pending until the admin sets the fee and verifies payment.
 2. **The applicant pays the fee while registering** on the separate Register
-   webpage (`/register-player`): name, USN, Gmail, photo, role — and, when a
-   fee is set, the applicant pays that amount by UPI to the college UPI ID
-   shown on the page, enters the payment **transaction / reference ID
+   webpage (`/register-player`), a two-step flow: **Step 1** player details
+   (name, USN, Gmail, role, photo), then **Next: Entry Fee** to **Step 2**
+   (fee amount, college UPI ID, payment instructions, summary, Back button).
+   When a fee is set, the applicant pays that amount by UPI to the college
+   UPI ID shown in Step 2, enters the payment **transaction / reference ID
    (UTR)**, and ticks "I have paid ₹<amount>". Registration is rejected
    without the transaction ID and confirmation. There is no online payment
    gateway: this is UPI payment + UTR verification, so no gateway account or

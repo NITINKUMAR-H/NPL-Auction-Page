@@ -115,6 +115,13 @@ check("register unique design: campus banner, player card, steps, photo upload",
       and b"e.g. 1NC24CS146" not in r.data and b"you@gmail.com" not in r.data
       and b"Pay the Entry Fee" in r.data and b"Entry fee payment is required" in r.data
       and b"Mandatory" in r.data)
+check("register two-step: details panel first, fee panel second, Next/Back",
+      r.data.index(b'data-step-panel="1"') < r.data.index(b'data-step-panel="2"')
+      and b"Step 1 of 2" in r.data and b"Next: Entry Fee" in r.data
+      and b'id="backToDetails"' in r.data and b"Registering as" in r.data
+      and b'data-step-indicator="1"' in r.data
+      and b'data-step-indicator="2"' in r.data
+      and b"Two simple steps" in r.data)
 for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24CS002"),
                                  ("Test Three", "1NC24CS003")], start=1):
     data = {"name": name, "usn": usn, "gmail": f"test{i}@gmail.com", "role": "Batsman",
@@ -127,6 +134,13 @@ for i, (name, usn) in enumerate([("Test One", "1NC24CS001"), ("Test Two", "1NC24
 r = post(c, "/register-player", {"name": "Dup", "usn": "1NC24CS001",
                                  "gmail": "dup@gmail.com", "role": "Bowler"})
 check("duplicate USN rejected", b"already registered" in r.data)
+check("step-1 check-usn: existing, new and invalid USN",
+      c.get("/register-player/check-usn?usn=1NC24CS001").get_json()
+      == {"valid": True, "exists": True}
+      and c.get("/register-player/check-usn?usn=1NC24CS999").get_json()
+      == {"valid": True, "exists": False}
+      and c.get("/register-player/check-usn?usn=x!").get_json()
+      == {"valid": False, "exists": False})
 r = c.get("/")
 check("home count is fee-verified players only (3 pending = 0)",
       b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data)

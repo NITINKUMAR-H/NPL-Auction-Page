@@ -324,6 +324,23 @@ main.register-main{flex:1 0 auto;width:100%;max-width:none;margin:0;padding:0;di
 .register-submit{width:100%;min-height:52px;margin-top:20px;border-radius:10px;font-size:1.02rem}
 .register-back{width:100%;min-height:50px;border-radius:10px}
 .register-back:hover{background:#fff7ed}
+/* Two-step registration: Step 1 details, Step 2 entry fee */
+.register-form.js-steps .step-panel[hidden]{display:none}
+.form-substep{margin:18px 0 2px;font-weight:800;color:var(--navy);font-size:.95rem}
+.register-next{width:100%;min-height:52px;margin-top:20px;border-radius:10px;font-size:1.02rem}
+.step-error{margin-top:14px;background:#fef2f2;border:1px solid #fecaca;border-left:4px solid #b91c1c;border-radius:10px;padding:11px 13px;color:#7f1d1d;font-size:.94rem;line-height:1.5}
+.register-summary{display:flex;flex-direction:column;gap:1px;background:#eef4ff;border:1px solid #c7d7f5;border-left:4px solid var(--navy);border-radius:10px;padding:11px 14px;margin:14px 0 12px}
+.register-summary span{font-size:11px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);font-weight:800}
+.register-summary strong{color:var(--navy);font-size:1.08rem;overflow-wrap:anywhere}
+.register-summary small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.step-nav-row{display:flex;gap:10px;margin-top:20px}
+.step-nav-row .register-submit{flex:1;margin-top:0}
+.register-back-step{min-height:52px;border-radius:10px;padding:0 22px;background:#fff;border:1.5px solid var(--navy);color:var(--navy);font-weight:800}
+.register-back-step:hover{background:#eef4ff}
+.register-steps li{opacity:.62;transition:opacity .15s ease}
+.register-steps li.active,.register-steps li.done{opacity:1}
+.register-steps li.done .step-num{background:linear-gradient(135deg,#16a34a,#15803d)}
+@media(max-width:420px){.step-nav-row{flex-direction:column-reverse}.register-back-step{width:100%}}
 @media (prefers-reduced-motion:reduce){.register-banner::before{animation:none}}
 @media(max-width:860px){
  .register-banner{padding:34px 18px 88px}

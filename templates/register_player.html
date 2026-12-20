@@ -2,7 +2,11 @@
 {# SEPARATE player Register webpage — its own standalone page/template.
    Backend-linked to the admin area: registrations appear in
    Admin -> Registered Players. Unique design (different from login):
-   full-width campus banner + wide two-column player card with steps. #}
+   full-width campus banner + wide two-column player card.
+   Two-step flow: Step 1 player details + photo, then Step 2 entry fee.
+   Both steps are panels in one form, so entered data and the chosen
+   photo are preserved; without JavaScript both panels stay visible
+   and the final Register button still submits everything. #}
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -22,7 +26,7 @@
     <div class="register-banner-content">
       <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
       <h1 class="register-banner-headline">Nagarjuna <span class="grad-text">Premier League</span></h1>
-      <p class="register-banner-sub">Player Registration — register, pay the entry fee yourself, and enter the auction pool after admin verification.</p>
+      <p class="register-banner-sub">Player Registration — first fill your details, then pay the entry fee, and enter the auction pool after admin verification.</p>
     </div>
   </section>
   <div class="register-wrap">
@@ -33,17 +37,16 @@
       <aside class="player-card-side">
         <span class="player-card-logo" aria-hidden="true">NCET</span>
         <h2>Join the Auction</h2>
-        <p class="player-card-intro">Three simple steps and you are in the player pool.</p>
+        <p class="player-card-intro">Two simple steps and you are in the player pool.</p>
         <ol class="register-steps">
-          <li><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail and your playing role.</small></span></li>
-          <li><span class="step-num">2</span><span><strong>Your Photo</strong><small>Upload a clear photo for your player card.</small></span></li>
-          <li><span class="step-num">3</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Admin verifies it.</small></span></li>
+          <li data-step-indicator="1" class="active"><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail, playing role and your photo.</small></span></li>
+          <li data-step-indicator="2"><span class="step-num">2</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Admin verifies it.</small></span></li>
         </ol>
         <div class="player-card-fee">
           {% if fee_amount_value > 0 %}
           <span>Entry Fee — Mandatory</span>
           <strong>{{ fee_amount }}</strong>
-          <small>Pay by UPI during registration and enter the transaction ID. Registration cannot submit without payment.</small>
+          <small>Pay by UPI in Step 2 and enter the transaction ID. Registration cannot submit without payment.</small>
           {% else %}
           <span>Entry Fee — Mandatory</span>
           <strong class="fee-tbc">To be confirmed</strong>
@@ -53,106 +56,120 @@
       </aside>
       <div class="player-card-form">
         <h2>Player Registration</h2>
-        <p class="muted register-intro">Fill your details to register for the auction.</p>
-        {% if fee_amount_value > 0 %}
-        <p class="fee-notice"><strong>Entry fee is mandatory — you must pay it yourself while registering.</strong>
-          Pay by UPI, then enter the transaction / reference ID (UTR) below.
-          Registration is not complete without payment.</p>
-        {% else %}
-        <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
-          Amount and college UPI ID: <strong>amount to be confirmed by admin</strong>.
-          You can register now; your entry fee status will stay pending, and you
-          will not enter the auction pool until the admin confirms the fee and
-          verifies your payment.</p>
-        {% endif %}
-        <form method="post" enctype="multipart/form-data" class="register-form">
+        <p class="muted register-intro" id="registerIntro">Step 1 of 2 — fill your details first.</p>
+        <form method="post" enctype="multipart/form-data" class="register-form"
+              id="registerForm" data-start-step="{{ start_step|default(1) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <p class="form-step"><span>1</span> Your Details</p>
-          <label for="name">Full name</label>
-          <div class="field-wrap">
-            <span class="field-icon" aria-hidden="true">&#128100;</span>
-            <input id="name" name="name" required autocomplete="name"
-                   value="{{ form.get('name','') }}" placeholder="Enter full name">
-          </div>
-          <div class="register-row">
-            <div>
-              <label for="usn">USN</label>
-              <div class="field-wrap">
-                <span class="field-icon" aria-hidden="true">&#129706;</span>
-                <input id="usn" name="usn" required autocomplete="off"
-                       value="{{ form.get('usn','') }}" placeholder="Enter USN">
-              </div>
-            </div>
-            <div>
-              <label for="role">Role</label>
-              <div class="field-wrap">
-                <span class="field-icon" aria-hidden="true">&#127951;</span>
-                <select id="role" name="role">
-                  {% for r in roles %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
-                </select>
-              </div>
-            </div>
-          </div>
-          <label for="gmail">Gmail</label>
-          <div class="field-wrap">
-            <span class="field-icon" aria-hidden="true">&#9993;</span>
-            <input id="gmail" name="gmail" type="email" required autocomplete="email"
-                   value="{{ form.get('gmail','') }}" placeholder="Enter Gmail">
-          </div>
-          <p class="form-step"><span>2</span> Your Photo</p>
-          <label class="upload-box" for="photo">
-            <img class="upload-preview" id="photoPreview" alt="" hidden>
-            <span class="upload-icon" aria-hidden="true">&#128247;</span>
-            <span class="upload-text">
-              <strong id="photoLabel">Choose photo</strong>
-              <small id="photoName">PNG / JPG / WEBP / GIF, max 2 MB</small>
-            </span>
-            <span class="upload-btn" aria-hidden="true">Browse</span>
-          </label>
-          <input class="upload-input" id="photo" name="photo" type="file"
-                 accept="image/png,image/jpeg,image/webp,image/gif">
-          <p class="form-step"><span>3</span> Pay the Entry Fee <em class="required-mark">* Mandatory</em></p>
-          {% if fee_amount_value > 0 %}
-          <section class="payment-box" aria-label="Entry fee payment">
-            <h3>Pay entry fee: {{ fee_amount }} <span class="required-mark">*</span></h3>
-            {% if fee_upi_id %}
-            <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
-            <p class="upi-id">{{ fee_upi_id }}</p>
-            {% else %}
-            <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
-            {% endif %}
-            {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
-            <label for="fee_txn_ref">Payment transaction / reference ID (UTR) <span class="required-mark">*</span></label>
+
+          <section class="step-panel" data-step-panel="1" aria-label="Step 1: your details">
+            <p class="form-step"><span>1</span> Your Details</p>
+            <label for="name">Full name</label>
             <div class="field-wrap">
-              <span class="field-icon" aria-hidden="true">&#129534;</span>
-              <input id="fee_txn_ref" name="fee_txn_ref" required
-                     value="{{ form.get('fee_txn_ref','') }}" aria-required="true"
-                     placeholder="Enter UTR / transaction reference ID" autocomplete="off">
+              <span class="field-icon" aria-hidden="true">&#128100;</span>
+              <input id="name" name="name" required autocomplete="name"
+                     value="{{ form.get('name','') }}" placeholder="Enter full name">
             </div>
-            <label class="check-row" for="fee_confirmed">
-              <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
-                     {% if form.get('fee_confirmed') %}checked{% endif %}>
-              <span>I have paid the entry fee {{ fee_amount }} <span class="required-mark">*</span></span>
+            <div class="register-row">
+              <div>
+                <label for="usn">USN</label>
+                <div class="field-wrap">
+                  <span class="field-icon" aria-hidden="true">&#129706;</span>
+                  <input id="usn" name="usn" required autocomplete="off"
+                         value="{{ form.get('usn','') }}" placeholder="Enter USN">
+                </div>
+              </div>
+              <div>
+                <label for="role">Role</label>
+                <div class="field-wrap">
+                  <span class="field-icon" aria-hidden="true">&#127951;</span>
+                  <select id="role" name="role">
+                    {% for r in roles %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <label for="gmail">Gmail</label>
+            <div class="field-wrap">
+              <span class="field-icon" aria-hidden="true">&#9993;</span>
+              <input id="gmail" name="gmail" type="email" required autocomplete="email"
+                     value="{{ form.get('gmail','') }}" placeholder="Enter Gmail">
+            </div>
+            <p class="form-substep">Your Photo</p>
+            <label class="upload-box" for="photo">
+              <img class="upload-preview" id="photoPreview" alt="" hidden>
+              <span class="upload-icon" aria-hidden="true">&#128247;</span>
+              <span class="upload-text">
+                <strong id="photoLabel">Choose photo</strong>
+                <small id="photoName">PNG / JPG / WEBP / GIF, max 2 MB</small>
+              </span>
+              <span class="upload-btn" aria-hidden="true">Browse</span>
             </label>
-            <p class="muted"><strong>Required:</strong> enter the UTR and tick
-              "I have paid" — registration will not submit without entry fee payment.
-              After you submit, the admin verifies your payment.
-              You enter the auction pool only after verification.</p>
+            <input class="upload-input" id="photo" name="photo" type="file"
+                   accept="image/png,image/jpeg,image/webp,image/gif">
+            <div class="step-error" id="step1Error" role="alert" aria-live="polite" hidden></div>
+            <button class="btn btn-primary register-next" type="button" id="toFeeStep" hidden>Next: Entry Fee</button>
           </section>
-          {% else %}
-          <section class="payment-box entry-fee-pending" aria-label="Entry fee payment required">
-            <h3>Entry fee payment is required</h3>
-            <p>Every new player must pay the entry fee while registering.
-              The entry fee amount and college UPI ID are
-              <strong>to be confirmed by admin</strong> — no amount is shown
-              until the admin sets it in the Admin Dashboard.</p>
-            <p class="muted">You can submit your registration now, but it will
-              stay <strong>pending</strong>: you will not be verified and will
-              not enter the auction pool until the entry fee is paid and the
-              admin verifies your payment.</p>
+
+          <section class="step-panel" data-step-panel="2" aria-label="Step 2: entry fee">
+            <p class="form-step"><span>2</span> Pay the Entry Fee <em class="required-mark">* Mandatory</em></p>
+            <div class="register-summary" aria-label="Your details summary">
+              <span>Registering as</span>
+              <strong id="summaryName">{{ form.get('name','') }}</strong>
+              <small><span id="summaryUsn">{{ form.get('usn','') }}</span> · <span id="summaryRole">{{ form.get('role','') }}</span></small>
+            </div>
+            {% if fee_amount_value > 0 %}
+            <p class="fee-notice"><strong>Entry fee is mandatory — you must pay it yourself while registering.</strong>
+              Pay by UPI, then enter the transaction / reference ID (UTR) below.
+              Registration is not complete without payment.</p>
+            <section class="payment-box" aria-label="Entry fee payment">
+              <h3>Pay entry fee: {{ fee_amount }} <span class="required-mark">*</span></h3>
+              {% if fee_upi_id %}
+              <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
+              <p class="upi-id">{{ fee_upi_id }}</p>
+              {% else %}
+              <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
+              {% endif %}
+              {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
+              <label for="fee_txn_ref">Payment transaction / reference ID (UTR) <span class="required-mark">*</span></label>
+              <div class="field-wrap">
+                <span class="field-icon" aria-hidden="true">&#129534;</span>
+                <input id="fee_txn_ref" name="fee_txn_ref" required
+                       value="{{ form.get('fee_txn_ref','') }}" aria-required="true"
+                       placeholder="Enter UTR / transaction reference ID" autocomplete="off">
+              </div>
+              <label class="check-row" for="fee_confirmed">
+                <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
+                       {% if form.get('fee_confirmed') %}checked{% endif %}>
+                <span>I have paid the entry fee {{ fee_amount }} <span class="required-mark">*</span></span>
+              </label>
+              <p class="muted"><strong>Required:</strong> enter the UTR and tick
+                "I have paid" — registration will not submit without entry fee payment.
+                After you submit, the admin verifies your payment.
+                You enter the auction pool only after verification.</p>
+            </section>
+            {% else %}
+            <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
+              Amount and college UPI ID: <strong>amount to be confirmed by admin</strong>.
+              You can register now; your entry fee status will stay pending, and you
+              will not enter the auction pool until the admin confirms the fee and
+              verifies your payment.</p>
+            <section class="payment-box entry-fee-pending" aria-label="Entry fee payment required">
+              <h3>Entry fee payment is required</h3>
+              <p>Every new player must pay the entry fee while registering.
+                The entry fee amount and college UPI ID are
+                <strong>to be confirmed by admin</strong> — no amount is shown
+                until the admin sets it in the Admin Dashboard.</p>
+              <p class="muted">You can submit your registration now, but it will
+                stay <strong>pending</strong>: you will not be verified and will
+                not enter the auction pool until the entry fee is paid and the
+                admin verifies your payment.</p>
+            </section>
+            {% endif %}
+            <div class="step-nav-row">
+              <button class="btn register-back-step" type="button" id="backToDetails" hidden>Back</button>
+              <button class="btn btn-primary register-submit" type="submit">Register</button>
+            </div>
           </section>
-          {% endif %}
-          <button class="btn btn-primary register-submit" type="submit">Register</button>
         </form>
         <div class="login-divider"><span>Already registered?</span></div>
         <a class="btn register-back" href="{{ url_for('home') }}">Back to Auction Home</a>
@@ -164,25 +181,140 @@
   <a href="mailto:info@ncet.co.in">info@ncet.co.in</a> · Nagarjuna Premier League</footer>
 <script>
 (function () {
+  var form = document.getElementById('registerForm');
   var input = document.getElementById('photo');
   var preview = document.getElementById('photoPreview');
   var label = document.getElementById('photoLabel');
-  var name = document.getElementById('photoName');
-  if (!input || !preview || !label || !name) return;
-  input.addEventListener('change', function () {
-    var file = input.files && input.files[0];
-    if (!file) {
-      preview.hidden = true;
-      preview.removeAttribute('src');
-      label.textContent = 'Choose photo';
-      name.textContent = 'PNG / JPG / WEBP / GIF, max 2 MB';
-      return;
+  var nameEl = document.getElementById('photoName');
+  if (input && preview && label && nameEl) {
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) {
+        preview.hidden = true;
+        preview.removeAttribute('src');
+        label.textContent = 'Choose photo';
+        nameEl.textContent = 'PNG / JPG / WEBP / GIF, max 2 MB';
+        return;
+      }
+      label.textContent = 'Photo selected';
+      nameEl.textContent = file.name;
+      if (window.URL && URL.createObjectURL) {
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+      }
+    });
+  }
+  if (!form) return;
+  var panels = form.querySelectorAll('[data-step-panel]');
+  var indicators = document.querySelectorAll('[data-step-indicator]');
+  var nextBtn = document.getElementById('toFeeStep');
+  var backBtn = document.getElementById('backToDetails');
+  var errorBox = document.getElementById('step1Error');
+  var intro = document.getElementById('registerIntro');
+  var current = 1;
+
+  function showStep(step, focus) {
+    current = step;
+    panels.forEach(function (panel) {
+      panel.hidden = Number(panel.getAttribute('data-step-panel')) !== step;
+    });
+    indicators.forEach(function (item) {
+      var n = Number(item.getAttribute('data-step-indicator'));
+      item.classList.toggle('active', n === step);
+      item.classList.toggle('done', n < step);
+    });
+    if (intro) {
+      intro.textContent = step === 1
+        ? 'Step 1 of 2 — fill your details first.'
+        : 'Step 2 of 2 — pay the entry fee to complete registration.';
     }
-    label.textContent = 'Photo selected';
-    name.textContent = file.name;
-    if (window.URL && URL.createObjectURL) {
-      preview.src = URL.createObjectURL(file);
-      preview.hidden = false;
+    if (step === 2) {
+      document.getElementById('summaryName').textContent =
+        document.getElementById('name').value.trim();
+      document.getElementById('summaryUsn').textContent =
+        document.getElementById('usn').value.trim().toUpperCase();
+      document.getElementById('summaryRole').textContent =
+        document.getElementById('role').value;
+    }
+    if (focus) {
+      var heading = form.querySelector(
+        '[data-step-panel="' + step + '"] .form-step');
+      if (heading) {
+        heading.setAttribute('tabindex', '-1');
+        heading.focus({ preventScroll: false });
+      }
+    }
+  }
+
+  function detailError() {
+    var name = document.getElementById('name').value.trim();
+    var usn = document.getElementById('usn').value.trim().toUpperCase();
+    var gmail = document.getElementById('gmail').value.trim().toLowerCase();
+    if (name.length < 2) return 'Enter your full name.';
+    if (!/^[A-Z0-9]{5,20}$/.test(usn)) {
+      return 'Enter a valid USN (letters and numbers, 5-20 characters).';
+    }
+    if (!/^[^@\s]+@gmail\.com$/.test(gmail)) {
+      return 'Enter a valid Gmail address (ending in @gmail.com).';
+    }
+    var file = input && input.files && input.files[0];
+    if (file) {
+      var ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].indexOf(ext) === -1) {
+        return 'Photo must be a PNG, JPG, JPEG, WEBP or GIF image.';
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        return 'Photo is too large — max 2 MB.';
+      }
+    }
+    return '';
+  }
+
+  function showError(message) {
+    if (!errorBox) return;
+    errorBox.textContent = message;
+    errorBox.hidden = !message;
+  }
+
+  form.classList.add('js-steps');
+  if (nextBtn) nextBtn.hidden = false;
+  if (backBtn) backBtn.hidden = false;
+  showStep(Number(form.getAttribute('data-start-step')) === 2 ? 2 : 1, false);
+
+  if (nextBtn) {
+    nextBtn.addEventListener('click', function () {
+      var error = detailError();
+      if (error) { showError(error); return; }
+      showError('');
+      var usn = document.getElementById('usn').value.trim().toUpperCase();
+      nextBtn.disabled = true;
+      nextBtn.textContent = 'Checking USN…';
+      fetch('/register-player/check-usn?usn=' + encodeURIComponent(usn),
+            { headers: { 'Accept': 'application/json' } })
+        .then(function (resp) { return resp.ok ? resp.json() : null; })
+        .then(function (data) {
+          if (data && data.exists) {
+            showError('This USN is already registered.');
+            return;
+          }
+          showStep(2, true);
+        })
+        .catch(function () { showStep(2, true); })
+        .finally(function () {
+          nextBtn.disabled = false;
+          nextBtn.textContent = 'Next: Entry Fee';
+        });
+    });
+  }
+  if (backBtn) {
+    backBtn.addEventListener('click', function () { showStep(1, true); });
+  }
+  form.addEventListener('submit', function (event) {
+    var error = detailError();
+    if (error) {
+      event.preventDefault();
+      showStep(1, true);
+      showError(error);
     }
   });
 })();

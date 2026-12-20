@@ -645,6 +645,19 @@ def uploaded_photo(filename):
 
 
 # ------------------------------------------------- separate Register webpage
+@app.route("/register-player/check-usn")
+def register_check_usn():
+    """Step-1 duplicate-USN check for the two-step registration page."""
+    if current_user():
+        return jsonify({"error": "logged-in accounts cannot register"}), 403
+    usn = request.args.get("usn", "").strip().upper()
+    if not re.fullmatch(r"[A-Za-z0-9]{5,20}", usn):
+        return jsonify({"valid": False, "exists": False})
+    exists = bool(get_db().execute(
+        "SELECT 1 FROM players WHERE usn=?", (usn,)).fetchone())
+    return jsonify({"valid": True, "exists": exists})
+
+
 @app.route("/register-player", methods=["GET", "POST"])
 def register_player():
     """Standalone player registration page (separate webpage).
@@ -717,8 +730,13 @@ def register_player():
         if errors:
             for e in errors:
                 flash(e, "error")
+            detail_error = any(
+                key in e for e in errors
+                for key in ("full name", "valid USN", "valid Gmail", "Photo",
+                            "already registered"))
             return render_template(
                 "register_player.html", roles=ROLES,
+                start_step=1 if detail_error else 2,
                 form={"name": name, "usn": usn, "gmail": gmail, "role": role,
                       "fee_txn_ref": txn_ref, "fee_confirmed": fee_confirmed})
         if photo_name:
@@ -760,7 +778,8 @@ def register_player():
             message += f" A confirmation email has been sent to {gmail}."
         flash(message, "success")
         return redirect(url_for("register_player"))
-    return render_template("register_player.html", roles=ROLES, form={})
+    return render_template("register_player.html", roles=ROLES, form={},
+                           start_step=1)
 
 
 # ---------------------------------------------------------------- auth
