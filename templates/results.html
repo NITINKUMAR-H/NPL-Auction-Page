@@ -10,6 +10,28 @@
   {% else %} · <strong>Final results.</strong>{% endif %}
 {% endif %}</p>
 
+{% if state.room.status == 'finished' and state.room.phase == 'main'
+      and needs_reauction and unsold_count %}
+<section class="reauction-box" aria-label="Re-auction of unsold players">
+  <h2>Re-auction of unsold players</h2>
+  <p>Some team is below {{ team_min }} players and {{ unsold_count }} unsold
+     player(s) remain. Unsold players can come up again one by one with the
+     10-second bidding timer — <strong>only the admin decides</strong> whether
+     the re-auction happens.</p>
+  {% if user and user.role == 'admin' %}
+  <form method="post"
+        action="{{ url_for('admin_room_action', room_id=state.room.id, action='approve-reauction') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary reauction-approve-btn" type="submit">
+      Approve Re-auction of Unsold Players</button>
+  </form>
+  {% else %}
+  <p class="muted">Waiting for the admin's decision. Branches cannot start
+     the re-auction.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 <h2>Sold Players</h2>
 {% if state.sold %}
 <div class="table-wrap"><table>

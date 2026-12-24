@@ -168,10 +168,22 @@ Never share the real passwords in chat or commit them to GitHub.
    button with the current bid and timer updating instantly.
    The admin has no team and no bid button, and bids recorded by the system
    cannot be edited by anyone, including the admin.
-8. **Team size 11–15:** bidding stops a branch at 15. After the main auction a
-   team-size check runs; unsold players are re-auctioned **only after** the main
-   auction, **only if** a team is below 11, and **only with admin approval**
-   (button on the live screen). Results are final only after that check.
+8. **Team size 11–15 + re-auction of unsold players:** bidding stops a branch
+   at 15. After the main auction a team-size check runs; unsold players are
+   re-auctioned **only after** the main auction, **only if** a team is below
+   11, and **only if the admin approves — only admin decides**. The clear
+   **Approve Re-auction of Unsold Players** button is shown to the admin on
+   both the live screen and the Results page; branches see no button (only
+   "only the admin decides") and branch/guest attempts are blocked by the
+   server (403 / login). On approval the unsold players come up again one by
+   one with the same 10-second timer and PLACE BID button; timer expiry sells
+   to the highest bidder or marks unsold again, and Results update. Results
+   are final only after that check.
+   Mobile alignment: students register on mobile, so Register Step 1/2
+   (details, photo, QR scanner, payment-copy upload, UTR, buttons), Home and
+   Login are aligned for 320–430px phones with no horizontal overflow and
+   44px+ tap targets; the live auction is primarily a laptop screen and its
+   desktop layout is unchanged, with mobile auction kept unbroken.
 9. **Results (no leaderboard):** one row per sold player — player name, player
    details (USN, role), team, branch, final amount. Unsold players are listed
    as unsold. Past rooms are under **Reports & History**.

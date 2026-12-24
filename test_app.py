@@ -453,11 +453,63 @@ check("main auction finished + team-size check shown",
 r = c.get(f"/rooms/{room_id}/results")
 check("results not final before re-auction check", b"Not final yet" in r.data
       and b"Test One" in r.data and b"700 pts" in r.data and b"Unsold" in r.data)
+check("admin sees clear Approve Re-auction button on results page",
+      b"Approve Re-auction of Unsold Players" in r.data
+      and b"only the admin decides" in r.data)
+r = b.get(f"/rooms/{room_id}/results")
+check("branch results: no re-auction button, only admin decides",
+      b"Approve Re-auction" not in r.data
+      and b"only the admin decides" in r.data
+      and b"Branches cannot start" in r.data)
+r = b.get(f"/rooms/{room_id}/live")
+check("branch live finished: no approve button, only admin decides",
+      b"Approve Re-auction" not in r.data
+      and b"only the admin decides" in r.data)
+r = post(b, f"/admin/rooms/{room_id}/approve-reauction")
+check("branch cannot approve re-auction (403, only admin decides)",
+      r.status_code == 403)
+_guest_re = auction.app.test_client()
+r = post(_guest_re, f"/admin/rooms/{room_id}/approve-reauction")
+check("guest cannot approve re-auction (login required)",
+      b"Welcome back" in r.data or b"Please log in" in r.data)
+state = b.get(f"/api/rooms/{room_id}/state").get_json()
+check("blocked re-auction attempts changed nothing",
+      state["status"] == "finished" and state["phase"] == "main")
 r = post(c, f"/admin/rooms/{room_id}/approve-reauction")
 check("admin approves re-auction of unsold", b"Re-auction of unsold players approved" in r.data)
-post(b, f"/rooms/{room_id}/bid", {"amount": "100"})
-post(c, f"/admin/rooms/{room_id}/sold")
-post(c, f"/admin/rooms/{room_id}/unsold")
+state = b.get(f"/api/rooms/{room_id}/state").get_json()
+check("re-auction: unsold player back with fresh 10s timer",
+      state["phase"] == "reauction" and state["status"] == "live"
+      and state["current"]["name"] == "Test Two"
+      and state["timer"]["running"]
+      and 9 < state["timer"]["remaining_seconds"] <= 10)
+r = post(b, f"/rooms/{room_id}/bid", {"amount": "100"})
+check("branch bids in re-auction", b"Bid placed: 100" in r.data)
+state = b.get(f"/api/rooms/{room_id}/state").get_json()
+check("re-auction bid resets timer to 10s",
+      state["timer"]["running"]
+      and 9 < state["timer"]["remaining_seconds"] <= 10)
+# Timer expiry in re-auction: highest bidder SOLD, next unsold expires UNSOLD
+import sqlite3 as _sq_re
+import time as _time_re
+_db_re = _sq_re.connect(os.environ["DATABASE_PATH"])
+_db_re.execute("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+               (_time_re.time() - 1, room_id))
+_db_re.commit(); _db_re.close()
+state = b.get(f"/api/rooms/{room_id}/state").get_json()
+check("re-auction timer expiry SOLD to highest bidder, next player up",
+      any(p["name"] == "Test Two" and p["branch"] == "CSE"
+          and p["amount"] == 100 for p in state["sold"])
+      and state["current"] is not None
+      and state["timer"]["running"])
+_db_re = _sq_re.connect(os.environ["DATABASE_PATH"])
+_db_re.execute("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+               (_time_re.time() - 1, room_id))
+_db_re.commit(); _db_re.close()
+state = b.get(f"/api/rooms/{room_id}/state").get_json()
+check("re-auction last player expiry UNSOLD, auction finished",
+      state["status"] == "finished" and state["current"] is None
+      and len(state["unsold"]) == 1)
 r = c.get(f"/rooms/{room_id}/results")
 check("final results: sold rows + unsold listed, no leaderboard",
       b"Final results" in r.data and b"Test Two" in r.data and b"CSE" in r.data
@@ -2185,5 +2237,20 @@ check("concurrency: squads correct after races (2 sold, 2 squads of 1)",
                 " AND status='sold'", (_conc_room,))["n"] == 2
       and sum(1 for _b in _state["branches"] if _b["squad"] == 1) == 2
       and all(_b["squad"] <= 1 for _b in _state["branches"]))
+
+# Mobile alignment pass (register-first) + re-auction box CSS
+_css_mobile = _tb.get("/static/css/style.css").data
+check("mobile register: payment upload wraps full-width, UPI copy full-width",
+      b".payment-box .upload-actions{width:100%}" in _css_mobile
+      and b".payment-box .upi-copy{width:100%" in _css_mobile
+      and b".upi-open-app{width:100%" in _css_mobile)
+check("mobile home/login/header: stacked CTA, guest nav row, 44px links",
+      b".hero-cta{flex-direction:column" in _css_mobile
+      and b"nav.main:has(>a){width:100%" in _css_mobile
+      and b"main p>a:not(.btn)" in _css_mobile)
+check("mobile live stage name below navy band + re-auction box styles",
+      b".auction-stage::before,.auction-stage::after{height:184px}"
+      in _css_mobile and b".reauction-box{" in _css_mobile
+      and b".reauction-approve-btn{width:100%" in _css_mobile)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

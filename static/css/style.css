@@ -1013,3 +1013,113 @@ nav.main{flex:0 1 auto;min-width:0;justify-content:flex-end}
  .admin-player-actions form .btn{flex:1}
  .admin-total-chip{padding:8px 16px}
 }
+
+/* =====================================================================
+   Mobile alignment pass (register-first): students register on mobile,
+   auction runs on laptop. Register Step 1/2, home and login must be
+   perfectly aligned on phones; live auction desktop stays proper and
+   mobile auction must not break. Widths: 320 / 360 / 390 / 430.
+   ===================================================================== */
+/* Re-auction decision box — only admin sees the Approve button */
+.reauction-box{background:#fff7ed;border:2px solid var(--orange);
+ border-top:4px solid var(--orange);border-radius:14px;padding:16px;
+ margin:14px 0 18px}
+.reauction-box h2{font-size:1.2rem;margin:0 0 6px}
+.reauction-box p{margin:0 0 12px;line-height:1.55}
+.reauction-box form{margin:0}
+.reauction-approve-btn{width:100%;min-height:52px;font-size:1rem;border-radius:11px}
+.admin-panel .reauction-box{background:rgba(246,135,42,.14);
+ border-color:rgba(246,135,42,.75);margin:14px 0 4px}
+.admin-panel .reauction-box p{color:#ffe8d1}
+/* Team chips: name on its own line, purse/squad clean below (desktop too) */
+.team-chip{flex:1 0 188px}
+.team-chip strong{display:block;margin:0 0 3px}
+.team-chip span:not(.leading-tag){display:inline}
+.team-chip .leading-tag{margin:0 0 4px}
+/* Inline links get a proper 44px tap target on touch screens */
+@media(max-width:760px){
+ main p>a:not(.btn),.auction-footer-links a{display:inline-flex;
+  align-items:center;min-height:44px;padding:0 6px}
+ footer.site a{display:inline-block;padding:8px 2px;margin:-8px 0}
+ .brand{display:flex;flex-direction:column;justify-content:center;
+  min-height:44px;padding:3px 0}
+ /* Guest nav: one clean full-width row under the brand, evenly spaced */
+ nav.main:has(>a){width:100%;justify-content:space-between;gap:4px}
+ nav.main:has(>a)>a{padding:0 4px;text-align:center}
+ /* Home: CTA buttons stack full-width, stat cards stay 2-up */
+ .hero-cta{flex-direction:column;align-items:stretch}
+ .hero-cta .btn{flex:none;width:100%;min-height:52px}
+ /* Register: compact banner + navy side so the form comes sooner */
+ .register-banner{padding:26px 16px 78px}
+ .register-banner-headline{font-size:31px;margin:14px 0 8px}
+ .register-banner-sub{font-size:14.5px;line-height:1.55}
+ .register-wrap{margin-top:-56px}
+ .player-card-side{padding:20px 18px}
+ .player-card-logo{width:50px;height:50px;margin-bottom:12px}
+ .player-card-side h2{font-size:1.4rem}
+ .player-card-intro{margin-bottom:16px}
+ .register-steps{gap:11px}
+ .player-card-fee{margin-top:16px;padding:12px 14px}
+ .player-card-fee strong{font-size:1.55rem}
+ .player-card-form{padding:22px 18px 20px}
+ .player-card-form>h2{font-size:1.45rem}
+ /* Step 2 payment: QR, UPI copy, upload and UTR all full-width clean */
+ .payment-box{padding:14px}
+ .upi-qr-box{padding:16px 12px}
+ .upi-qr{width:min(240px,78vw)}
+ .upi-open-app{width:100%;min-height:52px}
+ .payment-box .upi-id{display:flex;flex-direction:column;align-items:center;
+  gap:10px;word-break:break-all}
+ .payment-box .upi-copy{width:100%;min-height:48px;margin:0}
+ .payment-box .upload-box{flex-wrap:wrap;gap:10px 12px;padding:14px}
+ .payment-box .upload-text{flex:1 1 calc(100% - 48px)}
+ .payment-box .upload-text strong{font-size:1.05rem}
+ .payment-box .upload-actions{width:100%}
+ .payment-box .upload-btn{flex:1;min-height:48px}
+ .payment-box .upload-remove{flex:1;min-height:48px}
+ .check-row{min-height:52px}
+ .check-row input{width:26px;height:26px}
+ .upload-input{min-height:1px;height:1px}
+ /* Live stage: player name sits fully below the navy band */
+ .auction-stage::before,.auction-stage::after{height:184px}
+ .stage-photo{width:124px;height:124px}
+ .stage-info{margin-top:4px}
+ .auction-header-stats{display:grid;grid-template-columns:1fr 1.35fr;
+  gap:8px;width:100%}
+ .auction-stat,.auction-stat-wide{min-width:0}
+ .auction-stat strong{white-space:normal;overflow-wrap:break-word}
+ .team-chip{flex-basis:196px}
+ /* Admin players: total chip + filter chips align in clean rows */
+ .admin-players-head{flex-direction:column;gap:10px}
+ .admin-total-chip{align-self:stretch}
+ .fee-filters a{flex:1 1 44%;justify-content:center;text-align:center}
+ main{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media(max-width:420px){
+ .auction-stage::before,.auction-stage::after{height:172px}
+ .stage-photo{width:112px;height:112px}
+}
+@media(max-width:380px){
+ .register-banner-headline{font-size:28px}
+ .player-card-form{padding:20px 14px 18px}
+ .payment-box{padding:12px}
+ .auction-header-stats{grid-template-columns:1fr}
+}
+@media(max-width:340px){
+ nav.main:has(>a)>a{font-size:12px;padding:0 2px}
+ .hero-pill{padding:7px 10px 7px 7px;gap:8px}
+ .hero-pill b{font-size:10.5px}
+}
+@media(max-width:760px){
+ footer.site a{padding:13px 2px;margin:-13px 0}
+ main .card>div>a:not(.btn){display:inline-flex;align-items:center;
+  min-height:44px;padding:0 6px}
+ .upload-input{padding:0;border:0}
+}
+.team-chip .leading-tag{display:block;width:fit-content}
+.team-chip span:not(.leading-tag)::before{content:""}
+.team-chip span:not(.leading-tag)+span:not(.leading-tag)::before{content:" · "}
+@media(max-width:760px){
+ main .card>a:not(.btn){display:inline-flex;align-items:center;
+  min-height:44px;padding:0 6px}
+}
