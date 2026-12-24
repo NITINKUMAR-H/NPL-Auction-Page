@@ -927,6 +927,24 @@ nav.main{flex:0 1 auto;min-width:0;justify-content:flex-end}
 .btn-approve:hover{background:#047857;border-color:transparent;color:#fff}
 .btn-reject{background:#fff;border-color:#b91c1c;color:#b91c1c}
 .btn-reject:hover{background:#fef2f2;border-color:#991b1b;color:#991b1b}
+.admin-player-search{margin-top:16px}
+.admin-search-label{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.admin-search-row{display:flex;align-items:stretch;gap:8px;max-width:640px}
+.admin-search-icon{flex:none;display:flex;align-items:center;justify-content:center;width:46px;min-height:46px;border:1.5px solid var(--line);border-right:0;border-radius:12px 0 0 12px;background:var(--navy);color:#f5c518;margin-right:-8px}
+.admin-search-row input[type=search]{flex:1 1 auto;min-width:0;min-height:46px;font-size:16px;font-weight:600;color:var(--navy);border:1.5px solid var(--line);border-radius:0 12px 12px 0;padding:10px 14px;background:#fff;-webkit-appearance:none;appearance:none}
+.admin-search-row input[type=search]:focus{outline:2px solid var(--orange);outline-offset:1px;border-color:var(--orange)}
+.admin-search-row input[type=search]::placeholder{color:var(--muted);font-weight:500}
+.admin-search-clear{flex:none;min-height:46px;padding:0 16px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--navy);font-weight:700;cursor:pointer}
+.admin-search-clear:hover{border-color:#b91c1c;color:#b91c1c}
+.admin-search-btn{flex:none;min-height:46px;border-radius:12px;background:linear-gradient(135deg,var(--orange),#f05819);border-color:transparent;color:#fff;font-weight:800;padding:0 20px}
+.admin-search-count{margin:8px 0 0;font-size:.92rem;font-weight:700;color:var(--navy)}
+.admin-search-empty{background:#fff7ed;border:1.5px dashed rgba(246,135,42,.7);border-radius:12px;padding:18px;margin:16px 0;color:var(--navy);font-weight:700;text-align:center}
+@media(max-width:560px){
+ .admin-search-row{max-width:none;flex-wrap:wrap}
+ .admin-search-icon{width:44px;min-height:48px}
+ .admin-search-row input[type=search]{flex:1 1 calc(100% - 52px);min-height:48px}
+ .admin-search-clear,.admin-search-btn{flex:1 1 40%;min-height:48px}
+}
 @media(max-width:900px){.admin-player-grid{grid-template-columns:1fr}}
 @media(max-width:560px){
  .admin-player-card{padding:15px;border-radius:14px}

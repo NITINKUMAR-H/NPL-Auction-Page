@@ -24,12 +24,30 @@
     <div class="fee-stat rejected"><b>{{ counts.rejected }}</b><span>Rejected</span></div>
   </div>
   <nav class="fee-filters" aria-label="Filter players by entry fee status">
-    <a href="{{ url_for('admin_registered_players') }}" class="{% if fee_filter == 'all' %}active{% endif %}">All ({{ counts.total }})</a>
-    <a href="{{ url_for('admin_registered_players', fee='paid') }}" class="{% if fee_filter == 'paid' %}active{% endif %}">Paid - waiting admin approval ({{ counts.paid_waiting }})</a>
-    <a href="{{ url_for('admin_registered_players', fee='verified') }}" class="{% if fee_filter == 'verified' %}active{% endif %}">Verified ({{ counts.verified }})</a>
-    <a href="{{ url_for('admin_registered_players', fee='pending') }}" class="{% if fee_filter == 'pending' %}active{% endif %}">Pending ({{ counts.pending }})</a>
-    <a href="{{ url_for('admin_registered_players', fee='rejected') }}" class="{% if fee_filter == 'rejected' %}active{% endif %}">Rejected ({{ counts.rejected }})</a>
+    <a href="{{ url_for('admin_registered_players', q=search_query or None) }}" class="{% if fee_filter == 'all' %}active{% endif %}">All ({{ counts.total }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='paid', q=search_query or None) }}" class="{% if fee_filter == 'paid' %}active{% endif %}">Paid - waiting admin approval ({{ counts.paid_waiting }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='verified', q=search_query or None) }}" class="{% if fee_filter == 'verified' %}active{% endif %}">Verified ({{ counts.verified }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='pending', q=search_query or None) }}" class="{% if fee_filter == 'pending' %}active{% endif %}">Pending ({{ counts.pending }})</a>
+    <a href="{{ url_for('admin_registered_players', fee='rejected', q=search_query or None) }}" class="{% if fee_filter == 'rejected' %}active{% endif %}">Rejected ({{ counts.rejected }})</a>
   </nav>
+  <form class="admin-player-search" method="get"
+        action="{{ url_for('admin_registered_players') }}" role="search">
+    {% if fee_filter != 'all' %}<input type="hidden" name="fee" value="{{ fee_filter }}">{% endif %}
+    <label class="admin-search-label" for="admin-player-search-input">Search players</label>
+    <div class="admin-search-row">
+      <span class="admin-search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      </span>
+      <input id="admin-player-search-input" type="search" name="q"
+             value="{{ search_query }}" placeholder="Search by USN or name"
+             autocomplete="off" autocapitalize="characters" spellcheck="false"
+             aria-label="Search players by USN or name">
+      <button class="admin-search-clear" type="button" id="admin-player-search-clear"
+              {% if not search_query %}hidden{% endif %}>Clear</button>
+      <button class="btn btn-small admin-search-btn" type="submit">Search</button>
+    </div>
+    <p class="admin-search-count" id="admin-player-search-count" aria-live="polite">{{ players|length }} player{{ 's' if players|length != 1 }} found</p>
+  </form>
 </section>
 <p class="muted admin-players-note">Entry fee:
    <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
@@ -41,9 +59,11 @@
    with the same USN. You can <strong>resend the confirmation mail anytime</strong>
    for a verified player.</p>
 {% if players %}
-<div class="admin-player-grid">
+<p class="admin-search-empty" id="admin-player-search-empty" hidden>No player found for this USN.</p>
+<div class="admin-player-grid" id="admin-player-grid">
 {% for p in players %}
-<article class="admin-player-card fee-card-{{ p.fee_status }}">
+<article class="admin-player-card fee-card-{{ p.fee_status }}"
+         data-search="{{ p.usn|lower }} {{ p.name|lower }}">
   <div class="admin-player-top">
     {% if p.photo %}<img class="admin-player-photo" src="{{ photo_url(p.photo) }}" alt="Photo of {{ p.name }}">
     {% else %}<span class="admin-player-photo admin-player-initials" aria-hidden="true">{{ initials(p.name) }}</span>{% endif %}
@@ -119,7 +139,7 @@
 {% endfor %}
 </div>
 
-<section class="card danger-zone">
+<section class="card danger-zone" id="admin-danger-zone">
   <h2>Delete players</h2>
   <p class="muted">Delete one player with the Delete button on their card, or
      delete <strong>all {{ total }} registered players</strong> for a clean
@@ -135,5 +155,55 @@
     <button class="btn btn-danger" type="submit">Delete All Players</button>
   </form>
 </section>
+{% elif search_query %}<p class="admin-search-empty">No player found for this USN.</p>
 {% elif total %}<p class="muted">No players in this entry fee status.</p>{% else %}<p class="muted">No players registered yet.</p>{% endif %}
+<script>
+(function () {
+  var input = document.getElementById('admin-player-search-input');
+  if (!input) return;
+  var clearBtn = document.getElementById('admin-player-search-clear');
+  var count = document.getElementById('admin-player-search-count');
+  var empty = document.getElementById('admin-player-search-empty');
+  var grid = document.getElementById('admin-player-grid');
+  var danger = document.getElementById('admin-danger-zone');
+  var cards = grid ? Array.prototype.slice.call(
+    grid.querySelectorAll('.admin-player-card')) : [];
+  var serverQuery = {{ search_query|tojson }};
+  var clearUrl = {{ url_for('admin_registered_players',
+                     fee=fee_filter if fee_filter != 'all' else None)|tojson }};
+
+  function apply() {
+    var needle = input.value.trim().toLowerCase();
+    var found = 0;
+    cards.forEach(function (card) {
+      var show = !needle ||
+        (card.getAttribute('data-search') || '').indexOf(needle) !== -1;
+      card.style.display = show ? '' : 'none';
+      if (show) found += 1;
+    });
+    if (count) {
+      count.textContent = found + (found === 1 ? ' player' : ' players') +
+        ' found';
+    }
+    if (empty) empty.hidden = found !== 0;
+    if (grid) grid.style.display = found === 0 ? 'none' : '';
+    if (danger) danger.style.display = needle ? 'none' : '';
+    if (clearBtn) clearBtn.hidden = !input.value;
+  }
+
+  input.addEventListener('input', apply);
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      // A server-side ?q= search only rendered matching cards, so reload
+      // without q to bring every player back; a live-only search just
+      // clears in place.
+      if (serverQuery) { window.location.href = clearUrl; return; }
+      input.value = '';
+      apply();
+      input.focus();
+    });
+  }
+  apply();
+})();
+</script>
 {% endblock %}

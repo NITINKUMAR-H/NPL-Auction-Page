@@ -2318,9 +2318,19 @@ def admin_registered_players():
     else:
         fee_filter = "all"
         players = all_players
+    # Search by USN (or name): partial, case-insensitive, combined with
+    # the fee-status filter above. ?q= keeps the search on refresh; the
+    # page also filters live in JS as the admin types.
+    search_query = (request.args.get("q") or "").strip()
+    if search_query:
+        needle = search_query.lower()
+        players = [p for p in players
+                   if needle in (p["usn"] or "").lower()
+                   or needle in (p["name"] or "").lower()]
     return render_template("admin_players.html", players=players,
                            total=len(all_players), counts=counts,
-                           fee_filter=fee_filter)
+                           fee_filter=fee_filter,
+                           search_query=search_query)
 
 
 @app.route("/admin/players/<int:player_id>/fee/<action>", methods=["POST"])

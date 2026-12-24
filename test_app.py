@@ -589,6 +589,29 @@ check("admin waiting-approval filter shows waiting player",
 r = c.get("/admin/registered-players?fee=verified")
 check("admin verified filter excludes waiting player",
       b"Test Four" not in r.data)
+# Admin search by USN: full, partial/lowercase, name, wrong USN, and
+# combined with the fee-status filter (Test Four is waiting approval).
+r = c.get("/admin/registered-players?q=1NC24CS004")
+check("admin search by full USN finds player, search bar + count shown",
+      b"Test Four" in r.data and b"Search by USN or name" in r.data
+      and b"1 player found" in r.data
+      and b'data-search="1nc24cs004 test four"' in r.data)
+r = c.get("/admin/registered-players?q=cs004")
+check("admin search by partial lowercase USN finds player",
+      b"Test Four" in r.data and b"1 player found" in r.data)
+r = c.get("/admin/registered-players?q=test%20four")
+check("admin search by name finds player", b"Test Four" in r.data)
+r = c.get("/admin/registered-players?q=1NC24CS999")
+check("admin search wrong USN -> no player found message",
+      b"No player found for this USN" in r.data
+      and b"0 players found" in r.data and b"Test Four" not in r.data)
+r = c.get("/admin/registered-players?fee=paid&q=1NC24CS004")
+check("admin search + waiting filter together finds player",
+      b"Test Four" in r.data)
+r = c.get("/admin/registered-players?fee=verified&q=1NC24CS004")
+check("admin search + verified filter excludes waiting player",
+      b"No player found for this USN" in r.data
+      and b"Test Four" not in r.data)
 # Branch + guest cannot approve
 _branch_appr = auction.app.test_client()
 login(_branch_appr, "cse", "branch123")

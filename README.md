@@ -109,7 +109,10 @@ Never share the real passwords in chat or commit them to GitHub.
 3. **Admin approval only:** after payment copy + UTR submission the
    status is **Paid - waiting admin approval** — the player is NOT
    verified and NOT in the Players Pool/home count yet. In **Admin →
-   Registered Players** the admin sees the payment copy thumbnail
+   Registered Players** the admin can **search by USN** (or name) with
+   the search bar at the top — it filters live as they type, works
+   together with the fee-status filters, and `?q=<USN>` keeps the
+   search on refresh. The admin sees the payment copy thumbnail
    (click for full image), amount, UTR and paid time, checks them
    (and the college UPI account), then clicks **Approve**: only then
    the player is verified, enters the Players Pool, and the attractive
