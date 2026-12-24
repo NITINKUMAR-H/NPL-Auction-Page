@@ -356,9 +356,15 @@ The site emails the Gmail the player gave at registration:
   submission). A registration
   saved without payment / fee not configured / pending with no UTR gets
   **no** confirmation mail.
-- **Admin verifies a legacy pending fee:** "NPL Payment Verified" mail
-  with amount and UTR — the player is now in the Players Pool. (New UTR
-  payments are already auto-verified, so no Verify click is needed.)
+- **Whenever a player becomes verified, confirmation mail is sent:**
+  UTR auto-verify, admin manual verify of a legacy pending fee, and
+  Razorpay callback/webhook all send the registered + amount copy +
+  UTR/payment-ID + verified mail exactly once (tracked by the
+  `confirmation_mail_sent` flag in the database, so re-verify and
+  webhook retries never duplicate it). If Brevo fails at verification
+  time the player stays verified, the flag stays unsent, and Admin →
+  Registered Players shows "Mail not sent" with a **Resend
+  confirmation mail** button so the verified player always gets it.
 - **Admin rejects the fee:** "NPL Payment Not Verified" mail asking the
   player to contact the admin/college with the UTR (and not pay again
   until the admin confirms).

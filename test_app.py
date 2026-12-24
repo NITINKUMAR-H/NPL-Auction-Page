@@ -718,6 +718,16 @@ check("confirmation email content: subject, name, USN, role, fee status",
       and _sent[0]["fee_verification_method"] == "utr_auto"
       and "\u20b9200" in _text and "555000111000" in _text
       and "payment copy" in _text.lower())
+check("attractive verified mail HTML: badge, payment box, card, footer",
+      "PAYMENT VERIFIED" in _html and "PAYMENT COPY" in _html
+      and "PLAYER DETAILS" in _html and "WHAT NEXT" in _html
+      and "Nagarjuna" in _html and "Premier League" in _html
+      and "#0E2455" in _html and "#F6872A" in _html
+      and "max-width:600px" in _html and "@media" in _html
+      and "Mail Test" in _html and "1NC24CS006" in _html
+      and "555000111000" in _html and "\u20b9200" in _html
+      and "Verified" in _html
+      and "Devanahalli, Bengaluru" in _html)
 
 def _boom(player):
     raise RuntimeError("mail down")
@@ -1156,6 +1166,9 @@ try:
           and "₹200" in _mail["textContent"]
           and "901000111000" in _mail["textContent"]
           and "auto-verified instantly" in _mail["textContent"]
+          and "PAYMENT VERIFIED" in _mail["htmlContent"]
+          and "PAYMENT COPY" in _mail["htmlContent"]
+          and "901000111000" in _mail["htmlContent"]
           and "Payment status: Verified" in _mail["textContent"]
           and b"registration and payment-copy email has been sent" in r.data)
 
@@ -1172,16 +1185,80 @@ try:
     _edb.close()
     _ma = auction.app.test_client()
     login(_ma, "admin", "admin123")
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _flag = _edb.execute(
+        "SELECT confirmation_mail_sent, confirmation_mail_sent_at,"
+        " confirmation_mail_attempts FROM players WHERE id=?",
+        (_pay_id,)).fetchone()
+    _edb.close()
+    check("UTR auto-verify: confirmation mail flag recorded sent",
+          _flag[0] == 1 and bool(_flag[1]) and _flag[2] >= 1
+          and b"Mail sent" in _ma.get("/admin/registered-players").data
+          and b"Resend confirmation mail"
+          in _ma.get("/admin/registered-players").data)
     r = post(_ma, f"/admin/players/{_pay_id}/fee/verify", {})
+    check("admin re-verify already verified: no duplicate mail",
+          len(_brevo_calls) == 1
+          and b"already verified" in r.data
+          and b"no duplicate" in r.data)
+    # Legacy paid-pending row: admin manual Verify must send mail.
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _cur = _edb.execute(
+        "INSERT INTO players(name,usn,gmail,role,base_price,fee_status,"
+        "fee_paid,fee_amount_snapshot,fee_txn_ref,fee_paid_at) VALUES"
+        "(?,?,?,?,?,'paid_pending_verification',1,200,'905000111000',"
+        "datetime('now'))",
+        ("Legacy Verify", "1NC24CS905", "legacyverify@gmail.com",
+         "Bowler", 100))
+    _legacy_id = _cur.lastrowid
+    _edb.commit(); _edb.close()
+    r = post(_ma, f"/admin/players/{_legacy_id}/fee/verify", {})
     _mail = _brevo_calls[-1]
-    check("admin verify: payment verified mail, in Players Pool",
+    check("admin manual verify legacy: verified confirmation mail sent",
           len(_brevo_calls) == 2
-          and _mail["to"][0]["email"] == "paycopy@gmail.com"
+          and _mail["to"][0]["email"] == "legacyverify@gmail.com"
           and "Payment Verified" in _mail["subject"]
           and "₹200" in _mail["textContent"]
-          and "901000111000" in _mail["textContent"]
+          and "905000111000" in _mail["textContent"]
           and "Players Pool" in _mail["textContent"]
-          and b"payment-status email has been sent" in r.data)
+          and b"confirmation email has been sent" in r.data)
+    r = post(_ma, f"/admin/players/{_legacy_id}/fee/verify", {})
+    check("admin manual re-verify: still no duplicate mail",
+          len(_brevo_calls) == 2 and b"no duplicate" in r.data)
+    # Brevo failure at verification: verified, flag unsent, resend works.
+    def _fail_urlopen(req, timeout=None):
+        raise RuntimeError("brevo down")
+    auction.urllib.request.urlopen = _fail_urlopen
+    r = post(_mg, "/register-player",
+             {"name": "Mail Retry", "usn": "1NC24CS906",
+              "gmail": "mailretry@gmail.com", "role": "Batsman",
+              "fee_txn_ref": "906000111000", "fee_confirmed": "yes"})
+    auction.urllib.request.urlopen = _fake_urlopen
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _retry_row = _edb.execute(
+        "SELECT id, fee_status, confirmation_mail_sent FROM players"
+        " WHERE usn='1NC24CS906'").fetchone()
+    _edb.close()
+    check("mail fails at UTR verify: player verified, mail flag unsent",
+          b"Registration successful" in r.data
+          and b"email has been sent" not in r.data
+          and _retry_row[1] == "verified" and _retry_row[2] == 0
+          and len(_brevo_calls) == 2
+          and b"Mail not sent" in _ma.get("/admin/registered-players").data)
+    r = post(_ma,
+             f"/admin/players/{_retry_row[0]}/resend-confirmation-mail", {})
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _flag = _edb.execute(
+        "SELECT confirmation_mail_sent FROM players WHERE id=?",
+        (_retry_row[0],)).fetchone()[0]
+    _edb.close()
+    check("admin resend confirmation mail: verified player gets mail",
+          len(_brevo_calls) == 3
+          and _brevo_calls[-1]["to"][0]["email"] == "mailretry@gmail.com"
+          and "Payment Verified" in _brevo_calls[-1]["subject"]
+          and "906000111000" in _brevo_calls[-1]["textContent"]
+          and _flag == 1
+          and b"confirmation email has been sent" in r.data)
 
     r = post(_mg, "/register-player",
              {"name": "Reject Me", "usn": "1NC24CS903",
@@ -1198,7 +1275,9 @@ try:
           and "Payment Not Verified" in _mail["subject"]
           and "903000111000" in _mail["textContent"]
           and "contact the admin" in _mail["textContent"]
-          and "Do not pay again" in _mail["textContent"])
+          and "Do not pay again" in _mail["textContent"]
+          and "PAYMENT NOT VERIFIED" in _mail["htmlContent"]
+          and "PLAYER DETAILS" in _mail["htmlContent"])
 
     _before = len(_brevo_calls)
     r = post(_ma, f"/admin/players/{_rej_id}/delete",
@@ -1216,6 +1295,8 @@ try:
           and "Reject Me" in _mail["textContent"]
           and "1NC24CS903" in _mail["textContent"]
           and "deleted from the database" in _mail["textContent"]
+          and "REMOVED BY ADMIN" in _mail["htmlContent"]
+          and "WHAT NEXT" in _mail["htmlContent"]
           and b"removal email has been sent to rejectme@gmail.com" in r.data)
 
     _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
@@ -1517,6 +1598,56 @@ try:
           "razorpay_signature": _sig2})
     check("razorpay webhook+callback idempotent: mail sent once",
           r.status_code == 200 and len(_rzp_mails) == 2)
+    # Mail fails on Razorpay callback: verified, unsent; webhook retry
+    # delivers it once, further retries do not duplicate.
+    post(_rzp_guest, "/register-player",
+         {"name": "Razor Mail Retry", "usn": "1NC24CS913",
+          "gmail": "razormailretry@gmail.com", "role": "Other",
+          "payment_method": "razorpay"})
+    def _rzp_fail_urlopen(req, timeout=None):
+        raise RuntimeError("brevo down")
+    auction.urllib.request.urlopen = _rzp_fail_urlopen
+    _sig3 = _hmac.new(b"test-secret-not-real",
+                      b"order_test3|pay_test913",
+                      _hashlib.sha256).hexdigest()
+    post(_rzp_guest, "/razorpay/verify",
+         {"razorpay_order_id": "order_test3",
+          "razorpay_payment_id": "pay_test913",
+          "razorpay_signature": _sig3})
+    auction.urllib.request.urlopen = lambda req, timeout=None: (
+        _rzp_mails.append(_json.loads(req.data.decode())), _FakeResp())[1]
+    with auction.app.app_context():
+        _mr = auction.get_db().execute(
+            "SELECT fee_status, confirmation_mail_sent FROM players"
+            " WHERE usn='1NC24CS913'").fetchone()
+    check("razorpay mail fails: verified, confirmation flag unsent",
+          _mr["fee_status"] == "verified"
+          and _mr["confirmation_mail_sent"] == 0
+          and len(_rzp_mails) == 2)
+    _wh3_body = _json.dumps({
+        "event": "payment.captured",
+        "payload": {"payment": {"entity": {
+            "id": "pay_test913", "order_id": "order_test3",
+            "amount": 20000, "currency": "INR", "status": "captured"}}}}
+    ).encode()
+    _wh3_sig = _hmac.new(b"webhook-secret-not-real", _wh3_body,
+                         _hashlib.sha256).hexdigest()
+    _rzp_guest.post("/razorpay/webhook", data=_wh3_body,
+                    content_type="application/json",
+                    headers={"X-Razorpay-Signature": _wh3_sig})
+    _rzp_guest.post("/razorpay/webhook", data=_wh3_body,
+                    content_type="application/json",
+                    headers={"X-Razorpay-Signature": _wh3_sig})
+    with auction.app.app_context():
+        _mr = auction.get_db().execute(
+            "SELECT confirmation_mail_sent FROM players"
+            " WHERE usn='1NC24CS913'").fetchone()
+    check("razorpay webhook retry: unsent mail delivered exactly once",
+          len(_rzp_mails) == 3
+          and _rzp_mails[-1]["to"][0]["email"]
+          == "razormailretry@gmail.com"
+          and "pay_test913" in _rzp_mails[-1]["textContent"]
+          and _mr["confirmation_mail_sent"] == 1)
     # Retry payment: pending player registers again with same USN.
     post(_rzp_guest, "/register-player",
          {"name": "Retry Pay", "usn": "1NC24CS912",
@@ -1534,8 +1665,8 @@ try:
             "SELECT razorpay_order_id, fee_status FROM players"
             " WHERE usn='1NC24CS912'").fetchone()
     check("razorpay retry: same USN reuses pending row, fresh order",
-          b"order_test4" in r.data and _rows == 1
-          and _retry["razorpay_order_id"] == "order_test4"
+          b"order_test5" in r.data and _rows == 1
+          and _retry["razorpay_order_id"] == "order_test5"
           and _retry["fee_status"] == "pending")
     r = post(_rzp_guest, "/register-player",
              {"name": "Razor Pay", "usn": "1NC24CS910",

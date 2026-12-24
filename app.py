@@ -297,6 +297,9 @@ CREATE TABLE IF NOT EXISTS players (
     fee_verification_method TEXT NOT NULL DEFAULT '',
     razorpay_order_id TEXT NOT NULL DEFAULT '',
     razorpay_payment_id TEXT NOT NULL DEFAULT '',
+    confirmation_mail_sent INTEGER NOT NULL DEFAULT 0,
+    confirmation_mail_sent_at TEXT,
+    confirmation_mail_attempts INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS rooms (
@@ -434,6 +437,12 @@ def init_db():
         " TEXT NOT NULL DEFAULT ''",
         "razorpay_payment_id": "ALTER TABLE players ADD COLUMN razorpay_payment_id"
         " TEXT NOT NULL DEFAULT ''",
+        "confirmation_mail_sent": "ALTER TABLE players ADD COLUMN"
+        " confirmation_mail_sent INTEGER NOT NULL DEFAULT 0",
+        "confirmation_mail_sent_at": "ALTER TABLE players ADD COLUMN"
+        " confirmation_mail_sent_at TEXT",
+        "confirmation_mail_attempts": "ALTER TABLE players ADD COLUMN"
+        " confirmation_mail_attempts INTEGER NOT NULL DEFAULT 0",
     }
     for column, statement in migrations.items():
         if column not in player_columns:
@@ -483,27 +492,98 @@ def init_db():
 
 
 # ------------------------------------------------- player email (Brevo)
-def _email_html(heading, intro, rows, closing):
-    """Simple navy/orange HTML email shared by all player notifications."""
+def _email_html(heading, intro, rows, closing, badge="", badge_color="#16a34a",
+                amount="", status_label=""):
+    """Attractive premium HTML email, email-safe inline CSS, mobile responsive.
+
+    Navy header with orange-gold accent, big status badge (verified tick),
+    player details card, payment-copy box with big amount, next-step box
+    and college footer. Plain-text fallback is built by each builder.
+    """
     e = html_lib.escape
+    detail_rows = [(l, v) for l, v in rows if v not in (None, "")]
     table = "".join(
-        "<tr><td style='padding:6px 0;color:#64748b'>" + e(str(label)) +
-        "</td><td><b>" + e(str(value)) + "</b></td></tr>"
-        for label, value in rows if value not in (None, ""))
+        "<tr>"
+        "<td style='padding:9px 12px;color:#64748b;font-size:12px;"
+        "letter-spacing:.06em;text-transform:uppercase;vertical-align:top;"
+        "border-bottom:1px solid #eef2f7;width:42%'>" + e(str(label)) + "</td>"
+        "<td style='padding:9px 12px;color:#0E2455;font-size:15px;"
+        "font-weight:bold;vertical-align:top;word-break:break-word;"
+        "border-bottom:1px solid #eef2f7'>" + e(str(value)) + "</td></tr>"
+        for label, value in detail_rows)
+    badge_html = ""
+    if badge:
+        badge_html = (
+            "<div style='text-align:center;margin:4px 0 18px'>"
+            "<span style='display:inline-block;background:" + badge_color +
+            ";color:#ffffff;font-size:15px;font-weight:bold;"
+            "letter-spacing:.08em;padding:10px 22px;border-radius:999px'>"
+            + e(badge) + "</span></div>")
+    payment_box = ""
+    if amount:
+        status_html = ""
+        if status_label:
+            status_html = (
+                "<div style='margin-top:8px'><span style='display:inline-block;"
+                "background:#dcfce7;color:#166534;font-size:13px;"
+                "font-weight:bold;padding:5px 14px;border-radius:999px'>"
+                + e(status_label) + "</span></div>")
+        payment_box = (
+            "<div style='background:#fff7ed;border:2px dashed #F6872A;"
+            "border-radius:14px;padding:18px;text-align:center;margin:18px 0'>"
+            "<div style='color:#9a3412;font-size:12px;font-weight:bold;"
+            "letter-spacing:.14em'>PAYMENT COPY &middot; AMOUNT PAID</div>"
+            "<div style='color:#0E2455;font-size:38px;line-height:1.15;"
+            "font-weight:bold;margin-top:6px'>" + e(amount) + "</div>"
+            + status_html + "</div>")
     return (
-        '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;'
-        'border:1px solid #e2e8f0;border-top:6px solid #F6872A;'
-        'border-radius:12px;overflow:hidden">'
-        '<div style="background:#0E2455;color:#fff;padding:20px 24px">'
-        '<div style="font-size:20px;font-weight:bold">Nagarjuna '
-        '<span style="color:#F6872A">Premier League</span></div>'
-        '<div style="font-size:13px;opacity:.85">Nagarjuna College of '
-        'Engineering &amp; Technology, Devanahalli, Bengaluru</div></div>'
-        '<div style="padding:20px 24px;color:#1e293b">'
-        f"<h2 style='margin:0 0 12px;color:#0E2455'>{e(heading)}</h2>"
-        f"<p>{e(intro)}</p>"
-        f'<table style="border-collapse:collapse;width:100%">{table}</table>'
-        f"<p>{e(closing)}</p>"
+        "<style>@media only screen and (max-width:620px){"
+        ".npl-mail{width:100%!important;border-radius:0!important}"
+        ".npl-pad{padding:20px 16px!important}"
+        ".npl-amount{font-size:32px!important}}</style>"
+        "<div style='background:#eef2f7;padding:24px 10px;"
+        "font-family:Arial,Helvetica,sans-serif'>"
+        "<div class='npl-mail' style='max-width:600px;width:100%;margin:auto;"
+        "background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;"
+        "overflow:hidden;box-shadow:0 10px 30px rgba(14,36,85,.14)'>"
+        "<div style='background:#0E2455;color:#ffffff;padding:28px 24px 22px;"
+        "text-align:center'>"
+        "<div style='font-size:13px;letter-spacing:.28em;color:#F5B544;"
+        "font-weight:bold'>NCET &middot; PLAYER AUCTION</div>"
+        "<div style='font-size:28px;line-height:1.2;font-weight:bold;"
+        "margin-top:8px'>Nagarjuna "
+        "<span style='color:#F6872A'>Premier League</span></div>"
+        "<div style='font-size:13px;color:#cbd5e1;margin-top:8px'>"
+        "Nagarjuna College of Engineering &amp; Technology</div>"
+        "<div style='height:4px;background:#F6872A;border-radius:999px;"
+        "margin:18px auto 0;max-width:180px'></div></div>"
+        "<div class='npl-pad' style='padding:26px 28px;color:#1e293b'>"
+        + badge_html
+        + f"<h2 style='margin:0 0 12px;color:#0E2455;font-size:24px;"
+          f"line-height:1.3;text-align:center'>{e(heading)}</h2>"
+        + f"<p style='font-size:16px;line-height:1.6;margin:0 0 18px'>"
+          f"{e(intro)}</p>"
+        + payment_box
+        + "<div style='border:1px solid #e2e8f0;border-radius:14px;"
+          "overflow:hidden;margin:18px 0'>"
+          "<div style='background:#0E2455;color:#ffffff;padding:11px 14px;"
+          "font-size:13px;font-weight:bold;letter-spacing:.12em'>"
+          "PLAYER DETAILS</div>"
+        + f"<table role='presentation' cellpadding='0' cellspacing='0' "
+          f"style='border-collapse:collapse;width:100%'>{table}</table></div>"
+        + "<div style='background:#f0f7ff;border-left:5px solid #F6872A;"
+          "border-radius:10px;padding:15px 17px;margin:18px 0'>"
+          "<div style='color:#0E2455;font-size:13px;font-weight:bold;"
+          "letter-spacing:.1em;margin-bottom:6px'>WHAT NEXT</div>"
+        + f"<div style='font-size:15px;line-height:1.6'>{e(closing)}</div></div>"
+        + "</div>"
+        "<div style='background:#0E2455;color:#cbd5e1;text-align:center;"
+        "padding:18px 20px;font-size:13px;line-height:1.6'>"
+        "<b style='color:#ffffff'>Nagarjuna Premier League</b><br>"
+        "Nagarjuna College of Engineering &amp; Technology, "
+        "Devanahalli, Bengaluru<br>"
+        "<span style='color:#F5B544'>Keep this email as your "
+        "confirmation copy.</span></div>"
         "</div></div>")
 
 
@@ -539,6 +619,8 @@ def build_registration_email(player):
             ("Entry fee amount paid", amount or "To be confirmed by admin"),
             (txn_label, txn_ref),
             ("Payment status", fee_label)])
+        badge, badge_color = "PAYMENT SUBMITTED", "#d97706"
+        status_label = "Waiting for verification"
     elif status == "verified":
         subject = "NPL Registration Successful - Payment Verified"
         heading = "Registration successful - payment verified"
@@ -561,7 +643,10 @@ def build_registration_email(player):
             ("Registered on", registered_at),
             ("Entry fee amount paid", amount),
             (txn_label, txn_ref),
+            ("Verified at", player.get("fee_verified_at") or ""),
             ("Payment status", "Verified")])
+        badge, badge_color = "\u2713 PAYMENT VERIFIED", "#16a34a"
+        status_label = "\u2713 Verified"
     else:
         subject = "NPL Player Registration Successful - Fee Pending"
         heading = "Registration successful"
@@ -575,9 +660,13 @@ def build_registration_email(player):
             ("Registered on", registered_at),
             ("Entry fee amount", "To be confirmed by admin"),
             ("Payment status", "Pending - amount to be confirmed by admin")])
+        badge, badge_color = "REGISTRATION SAVED", "#0E2455"
+        status_label = ""
     text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
     text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
-    return subject, text, _email_html(heading, intro, rows, closing)
+    return subject, text, _email_html(
+        heading, intro, rows, closing, badge=badge,
+        badge_color=badge_color, amount=amount, status_label=status_label)
 
 
 def build_fee_decision_email(player, action):
@@ -593,6 +682,8 @@ def build_fee_decision_email(player, action):
                    "for you in the live auction. Keep this email as your "
                    "payment confirmation copy.")
         status = "Verified"
+        badge, badge_color = "\u2713 PAYMENT VERIFIED", "#16a34a"
+        status_label = "\u2713 Verified"
     else:
         subject = "NPL Payment Not Verified - Action Needed"
         heading = "Payment not verified"
@@ -605,13 +696,19 @@ def build_fee_decision_email(player, action):
                    "confirms what to do. You will enter the Players Pool "
                    "only after payment verification.")
         status = "Rejected - payment could not be verified"
+        badge, badge_color = "\u2715 PAYMENT NOT VERIFIED", "#dc2626"
+        status_label = "Rejected"
     rows = _player_rows(player, [
         ("Entry fee amount", amount or "To be confirmed by admin"),
         ("Transaction / UTR ID", txn_ref),
+        ("Verified at", player.get("fee_verified_at") or ""
+         if action == "verify" else ""),
         ("Payment status", status)])
     text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
     text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
-    return subject, text, _email_html(heading, intro, rows, closing)
+    return subject, text, _email_html(
+        heading, intro, rows, closing, badge=badge,
+        badge_color=badge_color, amount=amount, status_label=status_label)
 
 
 def build_removal_email(player):
@@ -628,7 +725,9 @@ def build_removal_email(player):
         ("Registration", "Deleted from the database")])
     text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
     text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
-    return subject, text, _email_html(heading, intro, rows, closing)
+    return subject, text, _email_html(
+        heading, intro, rows, closing, badge="REMOVED BY ADMIN",
+        badge_color="#dc2626")
 
 
 def email_configured():
@@ -712,12 +811,59 @@ def send_registration_confirmation(player):
     """
     if (player.get("fee_status") not in ("paid_pending_verification",
                                          "verified")
-            or not (player.get("fee_txn_ref") or "").strip()):
+            or (player.get("fee_status") != "verified"
+                and not (player.get("fee_txn_ref") or "").strip())):
         app.logger.info("Registration confirmation email not sent for %s: "
                         "payment not submitted yet",
                         player.get("gmail", "?"))
         return False
     return _send_built_email(player, build_registration_email)
+
+
+def send_verified_confirmation_mail(db, player, force=False):
+    """Guarantee a verified player gets the confirmation mail, once.
+
+    Called on EVERY transition to verified (UTR auto-verify, admin
+    manual verify, Razorpay callback/webhook) and on retries/resend.
+    The confirmation_mail_sent flag is recorded in the database:
+    success marks it sent (no duplicate mails on re-verify or webhook
+    retry); failure leaves it unsent (player stays verified) so a
+    later retry or the admin Resend button can deliver it. An explicit
+    admin resend (force=True) always sends again. Never raises.
+    Returns True only when a mail was sent by this call.
+    """
+    try:
+        player = dict(player)
+        if player.get("fee_status") != "verified":
+            return False
+        if player.get("confirmation_mail_sent") and not force:
+            return False
+        db.execute(
+            "UPDATE players SET confirmation_mail_attempts="
+            "COALESCE(confirmation_mail_attempts,0)+1 WHERE id=?",
+            (player["id"],))
+        db.commit()
+        sent = bool(send_registration_confirmation(player))
+        if sent:
+            db.execute(
+                "UPDATE players SET confirmation_mail_sent=1,"
+                " confirmation_mail_sent_at=datetime('now') WHERE id=?",
+                (player["id"],))
+        else:
+            db.execute(
+                "UPDATE players SET confirmation_mail_sent=0,"
+                " confirmation_mail_sent_at=NULL WHERE id=?",
+                (player["id"],))
+            app.logger.warning(
+                "Verified confirmation mail NOT sent for player %s (%s);"
+                " admin can resend from Registered Players",
+                player.get("id"), player.get("gmail", "?"))
+        db.commit()
+        return sent
+    except Exception:
+        app.logger.exception("Verified confirmation mail error for %s",
+                             player.get("gmail", "?") if isinstance(player, dict) else "?")
+        return False
 
 
 def send_fee_decision_email(player, action):
@@ -920,8 +1066,7 @@ def razorpay_mark_verified(db, player, payment_id):
     confirmation mail is sent once, even if callback + webhook both
     arrive). A player is never verified before payment success.
     """
-    if player["fee_status"] == "verified" and \
-            (player["razorpay_payment_id"] or "") == payment_id:
+    if player["fee_status"] == "verified":
         return False
     db.execute(
         "UPDATE players SET fee_status='verified', fee_paid=1,"
@@ -1501,7 +1646,9 @@ def register_player():
                     " fee_status='pending', fee_paid=0,"
                     " fee_amount_snapshot=?, fee_txn_ref='',"
                     " razorpay_payment_id='', fee_paid_at=NULL,"
-                    " fee_verified_at=NULL, fee_verification_method=''"
+                    " fee_verified_at=NULL, fee_verification_method='',"
+                    " confirmation_mail_sent=0,"
+                    " confirmation_mail_sent_at=NULL"
                     " WHERE id=?",
                     (name, gmail, role,
                      photo_name or existing["photo"],
@@ -1582,11 +1729,7 @@ def register_player():
             "fee_txn_ref": txn_ref}
         if fee["fee_amount_value"] > 0 and txn_ref and fee_confirmed:
             # Confirmation mail only after payment is submitted in Step 2.
-            try:
-                email_sent = send_registration_confirmation(player_email)
-            except Exception:
-                app.logger.exception("Confirmation email error for %s", gmail)
-                email_sent = False
+            email_sent = send_verified_confirmation_mail(db, player_email)
             message += _email_flash_suffix(
                 email_sent, gmail, "registration and payment-copy email")
         else:
@@ -1601,13 +1744,12 @@ def register_player():
 def _razorpay_auto_verify(db, player, payment_id):
     """Mark verified (once) + send registration/payment-verified mail."""
     first = razorpay_mark_verified(db, player, payment_id)
-    if first:
-        saved = db.execute("SELECT * FROM players WHERE id=?",
-                           (player["id"],)).fetchone()
-        try:
-            send_registration_confirmation(dict(saved))
-        except Exception:
-            app.logger.exception("Razorpay confirmation email error")
+    saved = db.execute("SELECT * FROM players WHERE id=?",
+                       (player["id"],)).fetchone()
+    if saved is not None:
+        # Sends on first transition; on callback/webhook retry it sends
+        # only if the first mail failed (flag), never a duplicate.
+        send_verified_confirmation_mail(db, dict(saved))
     return first
 
 
@@ -1991,26 +2133,69 @@ def admin_fee_decision(player_id, action):
     if player is None:
         abort(404, "Player not found.")
     status = "verified" if action == "verify" else "rejected"
-    if status == "verified":
+    already_verified = player["fee_status"] == "verified"
+    if status == "verified" and not already_verified:
         db.execute(
             "UPDATE players SET fee_status='verified', fee_paid=1,"
             " fee_verified_at=datetime('now'),"
             " fee_verification_method='admin' WHERE id=?", (player_id,))
-    else:
+        db.commit()
+    elif status == "rejected":
         db.execute(
             "UPDATE players SET fee_status='rejected', fee_paid=0,"
-            " fee_verified_at=NULL, fee_verification_method=''"
+            " fee_verified_at=NULL, fee_verification_method='',"
+            " confirmation_mail_sent=0, confirmation_mail_sent_at=NULL"
             " WHERE id=?", (player_id,))
-    db.commit()
-    # Tell the player: verified = in the Players Pool; rejected = contact
-    # admin with UTR. Email failure never undoes the admin decision.
-    player_email = dict(player)
-    player_email["fee_status"] = status
-    email_sent = send_fee_decision_email(player_email, action)
-    flash(f"Fee payment {'verified' if status == 'verified' else 'rejected'} "
-          f"for {player['name']}."
+        db.commit()
+    saved = db.execute("SELECT * FROM players WHERE id=?",
+                       (player_id,)).fetchone()
+    player_email = dict(saved)
+    if status == "verified":
+        # Mail on transition to verified; re-verify of an already
+        # verified player sends only if the confirmation mail had
+        # failed earlier (flag), never a duplicate.
+        email_sent = send_verified_confirmation_mail(db, player_email)
+        if already_verified and not email_sent and \
+                player_email.get("confirmation_mail_sent"):
+            flash(f"{player['name']} is already verified and the "
+                  "confirmation email was already sent — no duplicate "
+                  "mail sent.", "success")
+        else:
+            flash(f"Fee payment verified for {player['name']}."
+                  + _email_flash_suffix(email_sent, player["gmail"],
+                                        "confirmation email"), "success")
+    else:
+        email_sent = send_fee_decision_email(player_email, action)
+        flash(f"Fee payment rejected for {player['name']}."
+              + _email_flash_suffix(email_sent, player["gmail"],
+                                    "payment-status email"), "success")
+    return redirect(url_for("admin_registered_players"))
+
+
+@app.route("/admin/players/<int:player_id>/resend-confirmation-mail",
+           methods=["POST"])
+@admin_required
+def admin_resend_confirmation_mail(player_id):
+    """Resend confirmation mail to a verified player (admin only).
+
+    Guarantees a verified player can always get the mail even if Brevo
+    failed at verification time. Explicit admin action, so it sends
+    even if a mail was already sent.
+    """
+    db = get_db()
+    player = db.execute("SELECT * FROM players WHERE id=?",
+                        (player_id,)).fetchone()
+    if player is None:
+        abort(404, "Player not found.")
+    if player["fee_status"] != "verified":
+        flash(f"{player['name']} is not verified yet, so no confirmation "
+              "email was sent. Verify the payment first.", "error")
+        return redirect(url_for("admin_registered_players"))
+    email_sent = send_verified_confirmation_mail(db, dict(player), force=True)
+    flash(f"Confirmation email resend for {player['name']}."
           + _email_flash_suffix(email_sent, player["gmail"],
-                                "payment-status email"), "success")
+                                "confirmation email"),
+          "success" if email_sent else "error")
     return redirect(url_for("admin_registered_players"))
 
 
