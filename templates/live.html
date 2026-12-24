@@ -25,11 +25,46 @@
 {% set purse_low = my and cur and next_min > my.purse_remaining %}
 {% set can_bid = user.role == 'branch' and room.status == 'live' and cur
                  and not i_am_leading and not squad_full and not purse_low %}
+{% set timer = state.timer %}
+{% set timer_left = timer.remaining_seconds %}
+{% macro bidding_timer() %}
+{% if timer_left is not none %}
+<div class="bidding-timer{% if timer.paused %} is-paused{% elif timer_left <= 3 %} is-danger{% endif %}"
+     id="bidding-timer" role="timer" aria-label="Bidding timer">
+  <span class="timer-ring-wrap" aria-hidden="true">
+    <svg class="timer-ring" viewBox="0 0 84 84">
+      <circle class="timer-ring-track" cx="42" cy="42" r="36"></circle>
+      <circle class="timer-ring-progress" id="timer-ring-progress"
+              cx="42" cy="42" r="36"></circle>
+    </svg>
+    <strong class="timer-number" id="timer-number">{{ timer_left|round(0, 'ceil')|int }}</strong>
+  </span>
+  <span class="timer-main">
+    <strong class="timer-text" id="timer-text">
+      {%- if timer.paused %}Timer paused — {{ timer_left|round(0, 'ceil')|int }}s left
+      {%- else %}Bidding closes in {{ timer_left|round(0, 'ceil')|int }}s{% endif -%}
+    </strong>
+    <small class="timer-sub" id="timer-sub">
+      {%- if timer.paused %}Admin stopped the auction. Resume continues the timer.
+      {%- else %}10-second timer · every new bid resets it to 10s{% endif -%}
+    </small>
+    <span class="timer-bar" aria-hidden="true">
+      <span class="timer-bar-fill" id="timer-bar-fill"></span>
+    </span>
+  </span>
+</div>
+{% endif %}
+{% endmacro %}
 <div id="live-state" class="auction-room" data-room-id="{{ room.id }}"
      data-status="{{ room.status }}"
      data-current-id="{{ cur.id if cur else '' }}"
      data-my-branch="{{ user.branch_name if my else '' }}"
-     data-team-max="{{ team_max }}">
+     data-my-purse="{{ my.purse_remaining if my else '' }}"
+     data-team-max="{{ team_max }}"
+     data-timer-deadline="{{ timer.deadline if timer.deadline else '' }}"
+     data-timer-server-now="{{ timer.server_now }}"
+     data-timer-remaining="{{ timer_left if timer_left is not none else '' }}"
+     data-timer-paused="{{ '1' if timer.paused else '' }}">
 
   <!-- ===== Auction header bar ===== -->
   <section class="auction-header">
@@ -166,19 +201,25 @@
       {% if user.role == 'branch' %}
         {% if room.status == 'live' and cur %}
         <div class="bid-controls" id="bid-controls">
+          {{ bidding_timer() }}
           <p class="bid-controls-title">Place your bid</p>
-          <form class="custom-bid" method="post"
+          <form class="custom-bid" id="bid-form" method="post" novalidate
                 action="{{ url_for('place_bid', room_id=room.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="player_id" value="{{ cur.id }}">
             <label for="amount">Your bid (points)</label>
             <div class="custom-bid-row">
               <input id="amount" name="amount" type="number" min="{{ next_min }}"
                      step="10" required value="{{ next_min }}"
+                     inputmode="numeric" autocomplete="off"
+                     aria-describedby="bid-reason bid-feedback"
                      {% if not can_bid %}disabled{% endif %}>
               <button class="btn btn-primary bid-btn" id="bid-btn" type="submit"
                       {% if not can_bid %}disabled{% endif %}>PLACE BID</button>
             </div>
           </form>
+          <p class="bid-feedback" id="bid-feedback" role="status"
+             aria-live="polite" hidden></p>
           <p class="bid-reason" id="bid-reason" role="status">
             {% if i_am_leading %}Your branch is leading — wait for another branch to bid.
             {% elif squad_full %}Your squad is full ({{ team_max }}/{{ team_max }}). You cannot bid.
@@ -187,9 +228,12 @@
           </p>
         </div>
         {% elif room.status == 'rules' %}
-          <p class="stage-note">Rules step: bidding opens when the admin opens it.</p>
+          <p class="stage-note">Rules step: the 10-second bidding timer starts
+             when the admin opens bidding.</p>
         {% elif room.status == 'stopped' %}
-          <p class="stage-note">Auction stopped by the admin. Bidding is paused.</p>
+          {{ bidding_timer() }}
+          <p class="stage-note">Auction stopped by the admin. Bidding and the
+             timer are paused.</p>
         {% elif room.status == 'finished' %}
           <p class="stage-note">Auction finished.
             <a href="{{ url_for('results', room_id=room.id) }}">See results</a></p>
@@ -199,10 +243,13 @@
       {% endif %}
 
       {% if user.role == 'admin' %}
+      {{ bidding_timer() }}
       <div class="admin-panel">
         <h3>Admin controls</h3>
         <p class="admin-panel-note">You watch and run the auction. You cannot bid,
-           and bids cannot be edited.</p>
+           and bids cannot be edited. The 10-second timer closes bidding
+           automatically (highest bid wins, no bid = unsold); every bid
+           resets it, Stop pauses it, Resume continues it.</p>
         {% macro admin_btn(action, label, primary=false, danger=false, disabled=false) %}
         <form method="post" action="{{ url_for('admin_room_action', room_id=room.id, action=action) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

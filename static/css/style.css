@@ -559,6 +559,42 @@ main.auction-main .flash{max-width:1320px}
 .bid-board-leading{display:flex;align-items:center;justify-content:center;gap:9px;
  flex-wrap:wrap;color:#dbe3f2;font-size:15px}
 .bid-board-leading strong{color:#fff;font-size:17px}
+/* 10-second bidding timer */
+.bidding-timer{display:flex;align-items:center;gap:16px;max-width:560px;
+ margin:0 auto 14px;background:linear-gradient(135deg,#0a1a3f,#17356e);
+ color:#fff;border-radius:16px;padding:12px 18px;text-align:left;
+ box-shadow:0 14px 32px rgba(14,36,85,.32);border:1px solid rgba(246,135,42,.55)}
+.bid-controls .bidding-timer{max-width:none;margin:0 0 14px}
+.timer-ring-wrap{position:relative;flex:none;width:76px;height:76px}
+.timer-ring{width:76px;height:76px;transform:rotate(-90deg)}
+.timer-ring-track{fill:none;stroke:rgba(255,255,255,.18);stroke-width:8}
+.timer-ring-progress{fill:none;stroke:#f6872a;stroke-width:8;
+ stroke-linecap:round;stroke-dasharray:226.2;stroke-dashoffset:0}
+.timer-number{position:absolute;inset:0;display:flex;align-items:center;
+ justify-content:center;font-size:30px;font-weight:800;color:#fff}
+.timer-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.timer-text{font-size:clamp(19px,3vw,24px);font-weight:800;line-height:1.15}
+.timer-sub{color:#c6d2ea;font-size:13px;font-weight:600}
+.timer-bar{display:block;height:8px;border-radius:999px;overflow:hidden;
+ background:rgba(255,255,255,.18);margin-top:6px}
+.timer-bar-fill{display:block;height:100%;width:100%;border-radius:999px;
+ background:linear-gradient(90deg,#f6872a,#f5c518)}
+.bidding-timer.is-danger{border-color:#ef4444;
+ box-shadow:0 14px 32px rgba(185,28,28,.45)}
+.bidding-timer.is-danger .timer-ring-progress{stroke:#ef4444}
+.bidding-timer.is-danger .timer-number{color:#fecaca}
+.bidding-timer.is-danger .timer-text{color:#fecaca}
+.bidding-timer.is-danger .timer-bar-fill{background:#ef4444}
+.bidding-timer.is-paused{opacity:.92;border-color:rgba(255,255,255,.35)}
+.bidding-timer.is-paused .timer-ring-progress{stroke:#94a3b8}
+.bidding-timer.is-paused .timer-bar-fill{background:#94a3b8}
+@media(max-width:760px){
+ .bidding-timer{gap:12px;padding:10px 14px}
+ .timer-ring-wrap,.timer-ring{width:60px;height:60px}
+ .timer-number{font-size:24px}
+ .timer-text{font-size:18px}
+ .timer-sub{font-size:12px}
+}
 /* Bid controls */
 .bid-controls{max-width:560px;margin:0 auto;background:var(--page);
  border:1px solid var(--line);border-radius:16px;padding:16px}
@@ -570,6 +606,26 @@ main.auction-main .flash{max-width:1320px}
 .custom-bid-row input{flex:1;min-height:54px;font-size:19px;font-weight:800;
  color:var(--navy);text-align:center;border-radius:12px}
 .bid-btn{flex:0 0 168px;min-height:54px;font-size:17px;letter-spacing:1px;border-radius:12px}
+.bid-btn{cursor:pointer;transition:transform .08s ease,box-shadow .15s ease,
+ filter .15s ease;box-shadow:0 10px 22px rgba(240,88,25,.35);
+ -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.bid-btn:not(:disabled):hover{filter:brightness(1.06)}
+.bid-btn:not(:disabled):active{transform:scale(.96);
+ box-shadow:0 4px 10px rgba(240,88,25,.4)}
+.bid-btn:focus-visible{outline:3px solid rgba(246,135,42,.65);outline-offset:2px}
+.bid-btn:disabled{cursor:not-allowed;opacity:.55;box-shadow:none;
+ filter:grayscale(.35)}
+.bid-btn.is-placing{opacity:.85;cursor:wait}
+.custom-bid-row input{min-height:54px}
+.custom-bid-row input:disabled{opacity:.6;background:#eef2fa}
+.bid-feedback{margin:12px 0 0;padding:11px 14px;border-radius:11px;
+ font-weight:700;font-size:14.5px;text-align:left}
+.bid-feedback.is-success{background:#ecfdf5;border:1.5px solid #16a34a;color:#166534}
+.bid-feedback.is-error{background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b}
+@media(max-width:760px){
+ .bid-btn{min-height:56px;width:100%}
+ .bid-controls{max-height:calc(100dvh - 16px);overflow-y:auto}
+}
 .bid-reason{margin:12px 0 0;color:var(--muted);font-size:13.5px;font-weight:600}
 .stage-note{background:#fff7ed;border:1px solid rgba(246,135,42,.55);
  border-left:4px solid var(--orange);border-radius:12px;padding:14px 16px;

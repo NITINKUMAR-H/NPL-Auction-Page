@@ -1882,4 +1882,308 @@ finally:
                "RAZORPAY_WEBHOOK_SECRET", "BREVO_API_KEY", "MAIL_FROM"):
         os.environ.pop(_k, None)
 
+
+# ---- 10-second bidding timer + PLACE BID button behaviour ----
+import time as _time
+
+_tc = auction.app.test_client(); login(_tc, "admin", "admin123")
+_tb = auction.app.test_client(); login(_tb, "cse", "branch123")
+_te = auction.app.test_client(); login(_te, "ece", "branch123")
+
+def _timer_db(sql, params=()):
+    with auction.app.app_context():
+        _d = auction.get_db()
+        _cur = _d.execute(sql, params)
+        _row = _cur.fetchone()
+        _d.commit()
+        return _row
+
+def _bid_json(client, room_id, amount):
+    return client.post(f"/rooms/{room_id}/bid",
+                       data={"amount": str(amount),
+                             "csrf_token": csrf(client)},
+                       headers={"X-Requested-With": "fetch",
+                                "Accept": "application/json"})
+
+_timer_player_ids = []
+for _i, _name in enumerate(
+        ["Timer One", "Timer Two", "Timer Three", "Timer Four", "Timer Five"],
+        start=1):
+    _timer_db("INSERT INTO players(name,usn,gmail,role,base_price,fee_status)"
+              " VALUES(?,?,?,'Batsman',100,'verified')",
+              (_name, f"TIMER00{_i}", f"timer{_i}@gmail.com"))
+    _timer_player_ids.append(_timer_db(
+        "SELECT id FROM players WHERE usn=?", (f"TIMER00{_i}",))["id"])
+_timer_db("INSERT INTO rooms(name,purse,rules_text) VALUES('Timer Room',10000,"
+          "'Timer rules')")
+_timer_room = _timer_db("SELECT id FROM rooms WHERE name='Timer Room'")["id"]
+for _i, _pid in enumerate(_timer_player_ids, start=1):
+    _timer_db("INSERT INTO room_players(room_id,player_id,order_no)"
+              " VALUES(?,?,?)", (_timer_room, _pid, _i))
+check("timer columns migrated into rooms table",
+      _timer_db("SELECT bidding_deadline, bidding_paused_remaining"
+                " FROM rooms WHERE id=?", (_timer_room,)) is not None)
+post(_tb, f"/rooms/{_timer_room}/join")
+post(_te, f"/rooms/{_timer_room}/join")
+post(_tc, f"/admin/rooms/{_timer_room}/start")
+post(_tb, f"/rooms/{_timer_room}/rules")
+post(_te, f"/rooms/{_timer_room}/rules")
+r = post(_tc, f"/admin/rooms/{_timer_room}/open-bidding")
+check("open bidding starts 10-second timer",
+      b"10-second timer started" in r.data)
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("timer starts at 10s on open (server deadline in poll state)",
+      _state["timer"]["running"] and not _state["timer"]["paused"]
+      and 9 < _state["timer"]["remaining_seconds"] <= 10
+      and abs(_state["timer"]["deadline"] - _state["timer"]["server_now"]
+              - _state["timer"]["remaining_seconds"]) < 0.1)
+r = _tb.get(f"/rooms/{_timer_room}/live")
+check("branch live page: timer + proper PLACE BID button",
+      b'id="bidding-timer"' in r.data and b"Bidding closes in" in r.data
+      and b'id="timer-number"' in r.data and b'id="bid-feedback"' in r.data
+      and b'id="bid-form"' in r.data and b"novalidate" in r.data
+      and b"PLACE BID" in r.data
+      and b"every new bid resets it to 10s" in r.data)
+r = _tc.get(f"/rooms/{_timer_room}/live")
+check("admin live page shows same timer", b'id="bidding-timer"' in r.data
+      and b"Bidding closes in" in r.data)
+_js = _tb.get("/static/js/auction.js").data
+_css_timer = _tb.get("/static/css/style.css").data
+check("bid button JS: Placing bid, double-submit guard, validation, Enter form",
+      b"Placing bid..." in _js and b"if (placingBid) return" in _js
+      and b"minimum next bid" in _js and b"remaining purse" in _js
+      and b"Time up" in _js and b"syncTimer" in _js)
+check("bid button CSS: press feedback, disabled, 56px mobile tap target",
+      b".bid-btn:not(:disabled):active{transform:scale(.96)" in _css_timer
+      and b".bid-btn:disabled" in _css_timer
+      and b".bid-btn{min-height:56px" in _css_timer
+      and b".bidding-timer.is-danger" in _css_timer)
+
+# Bid resets the timer to a full 10 seconds (JSON instant feedback)
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() + 4, _timer_room))
+r = _bid_json(_tb, _timer_room, 500)
+_d = r.get_json()
+check("bid JSON success + timer reset to 10s",
+      r.status_code == 200 and _d["ok"] and _d["current_bid"] == 500
+      and _d["timer"]["remaining_seconds"] > 9
+      and "Timer reset to 10 seconds" in _d["message"])
+# Double submit / invalid amounts are rejected with clear errors
+r = _bid_json(_tb, _timer_room, 600)
+check("double submit rejected (already leading)",
+      r.status_code == 400 and not r.get_json()["ok"]
+      and "already leading" in r.get_json()["message"])
+r = _bid_json(_te, _timer_room, 500)
+check("equal/low bid rejected with clear error",
+      r.status_code == 400 and "more than the current bid" in r.get_json()["message"])
+r = _bid_json(_te, _timer_room, "abc")
+check("invalid amount rejected", r.status_code == 400
+      and "Enter a bid amount" in r.get_json()["message"])
+r = _bid_json(_te, _timer_room, 99999)
+check("over-purse bid rejected", r.status_code == 400
+      and "remaining purse" in r.get_json()["message"])
+
+# Stop pauses the timer, Resume continues with the seconds left
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() + 6, _timer_room))
+r = post(_tc, f"/admin/rooms/{_timer_room}/stop")
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("stop pauses timer with remaining seconds kept",
+      b"Timer paused" in r.data and _state["timer"]["paused"]
+      and 5 < _state["timer"]["remaining_seconds"] <= 6)
+r = _bid_json(_te, _timer_room, 700)
+check("bid while paused/stopped rejected", r.status_code == 400
+      and "not open" in r.get_json()["message"])
+_timer_db("UPDATE rooms SET bidding_paused_remaining=6 WHERE id=?",
+          (_timer_room,))
+r = post(_tc, f"/admin/rooms/{_timer_room}/resume")
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("resume continues timer from paused seconds",
+      b"timer continues" in r.data and _state["timer"]["running"]
+      and 5 < _state["timer"]["remaining_seconds"] <= 6)
+
+# Manual hammer before time ends still works; next player fresh timer
+r = post(_tc, f"/admin/rooms/{_timer_room}/sold")
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("manual hammer SOLD before timer ends, next player fresh 10s",
+      b"Player SOLD" in r.data
+      and _state["current"]["name"] == "Timer Two"
+      and _state["sold"][-1]["branch"] == "CSE"
+      and _state["sold"][-1]["amount"] == 500
+      and _state["timer"]["remaining_seconds"] > 9)
+
+# Expiry with a bid: highest bidder gets the player SOLD automatically
+r = _bid_json(_te, _timer_room, 300)
+check("ece bids on Timer Two", r.status_code == 200 and r.get_json()["ok"])
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _timer_room))
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("timer expiry auto-SOLD to highest bidder, next player fresh timer",
+      _state["current"]["name"] == "Timer Three"
+      and any(x["name"] == "Timer Two" and x["branch"] == "ECE"
+              and x["amount"] == 300 for x in _state["sold"])
+      and _state["timer"]["remaining_seconds"] > 9)
+_ece_purse = _timer_db(
+    "SELECT rb.purse_remaining AS p FROM room_branches rb"
+    " JOIN users u ON u.id=rb.branch_id"
+    " WHERE rb.room_id=? AND u.username='ece'", (_timer_room,))["p"]
+check("expiry sold deducts purse", _ece_purse == 9700)
+
+# Bid exactly at/after expiry: rejected, player UNSOLD, bid not recorded
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _timer_room))
+r = _bid_json(_tb, _timer_room, 500)
+_d = r.get_json()
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("bid after deadline rejected, expiry UNSOLD with no bids",
+      r.status_code == 409 and not _d["ok"] and "Time up" in _d["message"]
+      and any(x["name"] == "Timer Three" for x in _state["unsold"])
+      and _state["current"]["name"] == "Timer Four"
+      and _state["current_bid"] == 0)
+check("late bid not recorded in bids table",
+      _timer_db("SELECT COUNT(*) AS n FROM bids WHERE room_id=?"
+                " AND player_id=?",
+                (_timer_room, _timer_player_ids[2]))["n"] == 0)
+
+# Expiry unsold via poll, then late admin hammer cannot touch next player
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _timer_room))
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("timer expiry no bids -> UNSOLD, next player up",
+      any(x["name"] == "Timer Four" for x in _state["unsold"])
+      and _state["current"]["name"] == "Timer Five")
+r = _bid_json(_tb, _timer_room, 200)
+check("cse bids on Timer Five", r.status_code == 200 and r.get_json()["ok"])
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _timer_room))
+r = post(_tc, f"/admin/rooms/{_timer_room}/unsold")
+_state = _tb.get(f"/api/rooms/{_timer_room}/state").get_json()
+check("late hammer after expiry: already SOLD by timer, room finished",
+      b"Time up" in r.data and b"already closed" in r.data
+      and _state["status"] == "finished" and _state["current"] is None
+      and any(x["name"] == "Timer Five" and x["branch"] == "CSE"
+              and x["amount"] == 200 for x in _state["sold"])
+      and _state["timer"]["remaining_seconds"] is None)
+
+
+# ---- Concurrency: 15 users polling + bidding at the same time ----
+# (test-day simulation: 11 branch logins + admin + extra sessions)
+import threading as _threading
+
+_conc_ids = []
+for _i in range(1, 4):
+    _timer_db("INSERT INTO players(name,usn,gmail,role,base_price,fee_status)"
+              " VALUES(?,?,?,'Bowler',100,'verified')",
+              (f"Conc Player {_i}", f"CONC00{_i}", f"conc{_i}@gmail.com"))
+    _conc_ids.append(_timer_db("SELECT id FROM players WHERE usn=?",
+                               (f"CONC00{_i}",))["id"])
+_timer_db("INSERT INTO rooms(name,purse,rules_text)"
+          " VALUES('Concurrency Room',10000,'Conc rules')")
+_conc_room = _timer_db(
+    "SELECT id FROM rooms WHERE name='Concurrency Room'")["id"]
+for _i, _pid in enumerate(_conc_ids, 1):
+    _timer_db("INSERT INTO room_players(room_id,player_id,order_no)"
+              " VALUES(?,?,?)", (_conc_room, _pid, _i))
+_branch_users = [u for u, _s, _f in auction.DEPARTMENTS]
+_branch_pw = {u: ("changed-branch-env-pass" if u == "mba" else "branch123")
+              for u in _branch_users}
+_conc_clients = {}
+for _u in _branch_users:
+    _cl = auction.app.test_client(); login(_cl, _u, _branch_pw[_u])
+    _conc_clients[_u] = _cl
+    post(_cl, f"/rooms/{_conc_room}/join")
+post(_tc, f"/admin/rooms/{_conc_room}/start")
+for _cl in _conc_clients.values():
+    post(_cl, f"/rooms/{_conc_room}/rules")
+post(_tc, f"/admin/rooms/{_conc_room}/open-bidding")
+
+def _race_bids(amount, player_id):
+    _barrier = _threading.Barrier(len(_branch_users))
+    _results = []
+    def _worker(username):
+        _cl = auction.app.test_client()
+        login(_cl, username, _branch_pw[username])
+        _barrier.wait(timeout=30)
+        _r = _cl.post(f"/rooms/{_conc_room}/bid",
+                      data={"amount": str(amount),
+                            "player_id": str(player_id),
+                            "csrf_token": csrf(_cl)},
+                      headers={"X-Requested-With": "fetch",
+                               "Accept": "application/json"})
+        _results.append((_r.status_code, _r.get_json()))
+    _threads = [_threading.Thread(target=_worker, args=(_u,))
+                for _u in _branch_users]
+    for _t in _threads: _t.start()
+    for _t in _threads: _t.join(timeout=60)
+    return _results
+
+_res = _race_bids(500, _conc_ids[0])
+check("concurrency: 11 branches bid same amount, exactly 1 wins",
+      len(_res) == 11
+      and sum(1 for _code, _d in _res if _code == 200 and _d["ok"]) == 1
+      and sum(1 for _code, _d in _res if _code == 400) == 10)
+check("concurrency: one bid recorded, current bid + leader consistent",
+      _timer_db("SELECT COUNT(*) AS n FROM bids WHERE room_id=?",
+                (_conc_room,))["n"] == 1
+      and _timer_db("SELECT current_bid FROM rooms WHERE id=?",
+                    (_conc_room,))["current_bid"] == 500)
+_res = _race_bids(600, _conc_ids[0])
+check("concurrency: second race at 600, exactly 1 wins (leader cannot re-bid)",
+      sum(1 for _code, _d in _res if _code == 200 and _d["ok"]) == 1
+      and _timer_db("SELECT current_bid FROM rooms WHERE id=?",
+                    (_conc_room,))["current_bid"] == 600)
+
+# 15 users poll at expiry: player sold exactly once, purse deducted once
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _conc_room))
+_poll_users = _branch_users + ["admin", "cse", "ece", "ise"]
+_poll_barrier = _threading.Barrier(len(_poll_users))
+_poll_states = []
+def _poller(username):
+    _cl = auction.app.test_client()
+    login(_cl, username,
+          "admin123" if username == "admin" else _branch_pw[username])
+    _poll_barrier.wait(timeout=30)
+    _poll_states.append(
+        _cl.get(f"/api/rooms/{_conc_room}/state").get_json())
+_threads = [_threading.Thread(target=_poller, args=(_u,))
+            for _u in _poll_users]
+for _t in _threads: _t.start()
+for _t in _threads: _t.join(timeout=60)
+check("concurrency: 15 users polling at expiry see one consistent state",
+      len(_poll_states) == 15
+      and all(_st["current"]["name"] == "Conc Player 2"
+              and len(_st["sold"]) == 1
+              and _st["sold"][0]["amount"] == 600
+              for _st in _poll_states))
+_winner_purse = _timer_db(
+    "SELECT MIN(purse_remaining) AS p FROM room_branches WHERE room_id=?",
+    (_conc_room,))["p"]
+check("concurrency: no double-sold, winner purse deducted exactly once",
+      _timer_db("SELECT COUNT(*) AS n FROM room_players WHERE room_id=?"
+                " AND status='sold'", (_conc_room,))["n"] == 1
+      and _winner_purse == 9400)
+
+# Expiry race with bids for the closing player: none lands on next player
+_res = _race_bids(300, _conc_ids[1])
+check("concurrency: race bid on player 2, exactly 1 wins",
+      sum(1 for _code, _d in _res if _code == 200 and _d["ok"]) == 1)
+_timer_db("UPDATE rooms SET bidding_deadline=? WHERE id=?",
+          (_time.time() - 1, _conc_room))
+_res = _race_bids(400, _conc_ids[1])
+_state = _tb.get(f"/api/rooms/{_conc_room}/state").get_json()
+check("concurrency: bids racing expiry all rejected, sold once at 300",
+      all(_code in (400, 409) and not _d["ok"] for _code, _d in _res)
+      and _state["current"]["name"] == "Conc Player 3"
+      and _state["current_bid"] == 0
+      and any(x["name"] == "Conc Player 2" and x["amount"] == 300
+              for x in _state["sold"])
+      and _timer_db("SELECT COUNT(*) AS n FROM bids WHERE room_id=?"
+                    " AND amount=400", (_conc_room,))["n"] == 0)
+check("concurrency: squads correct after races (2 sold, 2 squads of 1)",
+      _timer_db("SELECT COUNT(*) AS n FROM room_players WHERE room_id=?"
+                " AND status='sold'", (_conc_room,))["n"] == 2
+      and sum(1 for _b in _state["branches"] if _b["squad"] == 1) == 2
+      and all(_b["squad"] <= 1 for _b in _state["branches"]))
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

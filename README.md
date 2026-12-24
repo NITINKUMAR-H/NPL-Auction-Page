@@ -151,10 +151,21 @@ Never share the real passwords in chat or commit them to GitHub.
    and accept the rules before entering. Admin then clicks **Open Bidding**.
    Rules text is admin-editable per room; the default placeholder is
    "Rules to be added by admin" — official rules are still to be supplied.
-7. **Live bidding:** current player, current bid, leading branch, purse and
-   squad count, with **Upcoming / Sold / Unsold** lists on the same screen,
-   updating every 2 seconds. Admin hammers **SOLD** or marks **UNSOLD** and the
-   next player comes up. Admin can **Stop** (and Resume) at any time.
+7. **Live bidding (10-second timer):** current player, current bid, leading
+   branch, purse and squad count, with **Upcoming / Sold / Unsold** lists on
+   the same screen, updating every 2 seconds. When the admin opens bidding a
+   **10-second countdown** starts (big timer with ring + bar, red in the last
+   3 seconds, same for admin and every branch — the deadline is stored on the
+   server). **Every successful bid resets the timer to 10 seconds.** When it
+   reaches zero bidding closes automatically: the highest bidder gets the
+   player **SOLD** at that amount, and with no bids the player is **UNSOLD**;
+   the next player then comes up with a fresh timer. Bids after the deadline
+   are rejected by the server. Admin can still hammer **SOLD** / mark
+   **UNSOLD** before time ends, and **Stop** pauses the timer while **Resume**
+   continues with the seconds left. **PLACE BID** gives press feedback, shows
+   "Placing bid..." and blocks double-clicks, validates the amount (minimum
+   next bid auto-filled, purse checked), and shows success/error next to the
+   button with the current bid and timer updating instantly.
    The admin has no team and no bid button, and bids recorded by the system
    cannot be edited by anyone, including the admin.
 8. **Team size 11–15:** bidding stops a branch at 15. After the main auction a
@@ -443,6 +454,54 @@ Setup:
    Razorpay test UPI/card, and confirm the player is auto-verified, in
    the Players Pool, and gets the payment-verified mail. Then replace
    test keys with live keys (`rzp_live_...`) after KYC.
+
+## Test day checklist for 10-15 people
+
+For the practice auction with 10-15 people (admin + branch teams):
+
+**Before the test (admin):**
+
+1. **Wake the site 2 minutes before:** Render's free plan sleeps when
+   idle, so open https://nagarjuna-premier-league.onrender.com about
+   **2 minutes before** everyone joins and wait for the home page to
+   load fully. First load after sleep is slow; after that it is fast.
+2. **Fee + UPI set:** Admin Dashboard → Registration Fee — confirm the
+   entry fee amount, college UPI ID and instructions are set (for a
+   practice test, a small test amount like ₹1 is fine; set the real
+   fee before real registrations).
+3. **Players ready:** test players registered with payment copy + UTR,
+   approved by admin (Admin → Registered Players → Approve), so they
+   are in the Players Pool. Only approved players enter a room.
+4. **Base price + purse:** Admin Dashboard → Player Base Price, and the
+   purse when creating the room.
+5. **Backup:** note the current Registered Players list / results
+   (screenshot or export from the Neon database) before the test, so
+   test data can be cleaned after (Admin → Delete All Players removes
+   players from the database; logins and fee settings stay).
+
+**Branch logins (one per department, share only with that team):**
+`cse`, `cse-aiml`, `ece`, `ise`, `cse-ds`, `civil`, `cse-iot`, `bca`,
+`mba`, `mca`, `mtech-structural` — each with the branch password set
+on Render. Admin login is separate; admin watches/runs, cannot bid.
+
+**Run the test:**
+
+6. Admin creates the room (Auction Rooms → Create Room), branches open
+   Auctions → room → Join. Admin clicks **Start Auction** (rules show
+   first; every branch accepts), then **Open Bidding**.
+7. **10-second timer:** countdown starts for each player, every bid
+   resets it to 10s, at zero the highest bidder wins (no bid = unsold)
+   and the next player comes up automatically. Admin **Stop** pauses
+   the timer, **Resume** continues it; Hammer SOLD / Mark UNSOLD work
+   any time before zero.
+8. Everyone keep the Live Auction page open — it updates every
+   2 seconds, no refresh needed. Bids show success/error next to the
+   PLACE BID button instantly.
+9. After the last player, check Results (team, branch, amount per
+   player) and team sizes (min 11, max 15; re-auction of unsold only
+   if a team is short and admin approves).
+10. **Clean up after the test:** delete test players/rooms data as
+    needed before the real auction, and set the real fee/UPI/rules.
 
 ## Still open (not invented in code)
 
