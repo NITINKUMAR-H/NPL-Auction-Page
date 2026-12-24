@@ -60,6 +60,7 @@
         <form method="post" enctype="multipart/form-data" class="register-form"
               id="registerForm" data-start-step="{{ start_step|default(1) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="payment_method" id="paymentMethod" value="utr">
 
           <section class="step-panel" data-step-panel="1" aria-label="Step 1: your details">
             <p class="form-step"><span>1</span> Your Details</p>
@@ -130,6 +131,21 @@
               Scan the QR scanner below (exact amount fixed), pay, then enter
               the 12-digit UTR from your UPI app.
               Registration is not complete without payment.</p>
+            {% if razorpay_configured %}
+            <section class="payment-box razorpay-box" aria-label="Razorpay automatic payment">
+              <h3>Pay {{ fee_amount }} with Razorpay — automatic verification</h3>
+              {% if razorpay_test_mode %}<p class="muted"><strong>Test mode:</strong>
+                Razorpay test keys are configured — no real money will be charged.</p>{% endif %}
+              <p>Pay exactly <strong>{{ fee_amount }}</strong> by UPI, card or
+                netbanking. Amount is locked in the payment order.
+                Registration is verified <strong>automatically at payment
+                time</strong> — no UTR entry, no admin waiting.</p>
+              <button class="btn btn-primary register-submit" type="button"
+                      id="razorpayRegisterBtn">Pay {{ fee_amount }} with Razorpay</button>
+              <p class="muted">Or pay by the UPI QR scanner below and enter
+                the 12-digit UTR for admin verification.</p>
+            </section>
+            {% endif %}
             <section class="payment-box" aria-label="Entry fee payment">
               <h3>Pay exactly {{ fee_amount }} <span class="required-mark">*</span></h3>
               {% if fee_upi_qr %}
@@ -231,6 +247,17 @@
         document.body.removeChild(ta);
         done();
       }
+    });
+  }
+  var razorpayBtn = document.getElementById('razorpayRegisterBtn');
+  if (razorpayBtn) {
+    razorpayBtn.addEventListener('click', function () {
+      document.getElementById('paymentMethod').value = 'razorpay';
+      var utr = document.getElementById('fee_txn_ref');
+      var paid = document.getElementById('fee_confirmed');
+      if (utr) utr.required = false;
+      if (paid) paid.required = false;
+      document.getElementById('registerForm').requestSubmit();
     });
   }
   var utrInput = document.getElementById('fee_txn_ref');

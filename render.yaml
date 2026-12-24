@@ -51,5 +51,15 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Razorpay automatic payment verification (see README "Razorpay").
+      # Paste test keys (rzp_test_...) first, then live keys after KYC.
+      # Webhook: https://nagarjuna-premier-league.onrender.com/razorpay/webhook
+      # Never commit keys/secrets to GitHub or send them in chat.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
       # DATA_DIR is only for a paid persistent disk (mount path /var/data).
       # Do not set it on the free plan - there is no disk to mount.

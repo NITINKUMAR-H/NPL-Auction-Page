@@ -1,0 +1,90 @@
+<!doctype html>
+{# Razorpay checkout: exact admin amount locked in the server-created
+   order. Payment success posts back to /razorpay/verify, which checks
+   the HMAC signature server-side before auto-verifying the player. #}
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E2455">
+<title>Pay Entry Fee · Nagarjuna Premier League</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hero-images.css') }}">
+</head>
+<body class="register-page">
+<header class="site"><div class="wrap">
+  <span class="logo-slot">NCET</span>
+  <a class="brand" href="{{ url_for('home') }}">Nagarjuna College of Engineering &amp; <span class="brand-accent">Technology</span>
+    <small>Nagarjuna Premier League · Player Registration · NAAC A+ · Est. 2001</small></a>
+</div></header>
+<main class="register-main">
+  <div class="register-wrap">
+    <section class="player-card" aria-label="Razorpay entry fee payment">
+      <div class="player-card-form">
+        <h2>Pay entry fee: {{ fee_amount }}</h2>
+        {% if razorpay_test_mode %}
+        <p class="fee-notice"><strong>Test mode:</strong> Razorpay test keys
+          are configured — no real money will be charged.</p>
+        {% endif %}
+        <p>Registering as <strong>{{ player.name }}</strong> ({{ player.usn }}).</p>
+        <p class="muted">Pay exactly <strong>{{ fee_amount }}</strong> by UPI,
+          card or netbanking. The amount is fixed in this payment order and
+          cannot be changed. Your registration is verified
+          <strong>automatically at payment time</strong> after successful
+          payment — no UTR entry and no admin waiting.</p>
+        <button class="btn btn-primary register-submit" type="button"
+                id="razorpayPayBtn">Pay {{ fee_amount }} with Razorpay</button>
+        <p class="muted" id="razorpayStatus" role="status" aria-live="polite"></p>
+        <div class="login-divider"><span>Payment not completed?</span></div>
+        <a class="btn register-back" href="{{ url_for('register_player') }}">Back to registration (retry with same USN)</a>
+        <form method="post" action="{{ url_for('razorpay_verify') }}" id="razorpayVerifyForm" hidden>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="razorpay_order_id" id="rzpOrderId" value="">
+          <input type="hidden" name="razorpay_payment_id" id="rzpPaymentId" value="">
+          <input type="hidden" name="razorpay_signature" id="rzpSignature" value="">
+        </form>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="site">Nagarjuna College of Engineering &amp; Technology, Devanahalli, Bengaluru ·
+  Nagarjuna Premier League</footer>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+  var status = document.getElementById('razorpayStatus');
+  var options = {
+    key: {{ razorpay_key_id|tojson }},
+    amount: {{ razorpay_amount_paise|tojson }},
+    currency: 'INR',
+    name: 'Nagarjuna Premier League',
+    description: 'NPL player entry fee',
+    order_id: {{ razorpay_order_id|tojson }},
+    prefill: { name: {{ player.name|tojson }}, email: {{ player.gmail|tojson }} },
+    theme: { color: '#0E2455' },
+    handler: function (response) {
+      document.getElementById('rzpOrderId').value = response.razorpay_order_id;
+      document.getElementById('rzpPaymentId').value = response.razorpay_payment_id;
+      document.getElementById('rzpSignature').value = response.razorpay_signature;
+      status.textContent = 'Payment successful — verifying automatically…';
+      document.getElementById('razorpayVerifyForm').submit();
+    },
+    modal: {
+      ondismiss: function () {
+        status.textContent = 'Payment not completed. Your registration is ' +
+          'saved as pending — pay again here, or go back and register ' +
+          'again with the same USN to retry.';
+      }
+    }
+  };
+  var rzp = new Razorpay(options);
+  rzp.on('payment.failed', function () {
+    status.textContent = 'Payment failed. No amount is verified — please ' +
+      'try paying again.';
+  });
+  document.getElementById('razorpayPayBtn').addEventListener('click', function () {
+    rzp.open();
+  });
+  rzp.open();
+})();
+</script>
+</body></html>

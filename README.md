@@ -101,10 +101,10 @@ Never share the real passwords in chat or commit them to GitHub.
    lengths/letters and duplicate UTRs are rejected) and ticks
    "I have paid ₹<amount>". Registration is rejected without a valid UTR
    and confirmation, and the confirmation mail (amount + UTR copy) is
-   sent only after payment is submitted. There is no online payment
-   gateway: this is UPI QR payment + UTR verification, so no gateway
-   account or credentials are needed. A gateway such as Razorpay can be
-   added later with a college account.
+   sent only after payment is submitted. Alternatively, when Razorpay
+   keys are configured, Step 2 shows "Pay with Razorpay" and payment is
+   verified automatically at payment time (see "Razorpay" below); the
+   QR + UTR + admin verification flow is the fallback.
 3. **Admin verifies each payment after it is received** in
    **Admin → Registered Players**: the player stays
    "Paid - waiting admin verification" until then. Every registration
@@ -381,12 +381,55 @@ was not):
 Local development can instead use SMTP env vars (`SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`); on Render always use Brevo.
 
+### Razorpay — automatic payment verification at payment time
+
+When `RAZORPAY_KEY_ID` + `RAZORPAY_KEY_SECRET` are set in Render,
+Step 2 also shows **"Pay ₹<admin amount> with Razorpay"** (UPI / card /
+netbanking). The exact admin-set amount is locked in a server-created
+Razorpay order (amount in paise), so the player cannot change it. Flow:
+
+1. Player submits details → a **pending** registration is created (never
+   verified before payment success) and a Razorpay order is created.
+2. Razorpay Checkout opens; on success the site verifies the checkout
+   signature server-side (HMAC-SHA256 of `order_id|payment_id`) and only
+   then auto-marks the player **fee verified**, enters them in the
+   Players Pool, and emails the registration + payment-verified copy
+   (amount + Razorpay payment ID). No UTR entry, no admin waiting.
+3. Backup: `POST /razorpay/webhook` verifies the webhook signature and
+   auto-verifies on `payment.captured` / `order.paid`. It is idempotent —
+   callback + webhook together still verify and email only once.
+4. Payment failed / checkout closed: registration stays pending; the
+   player registers again with the **same USN** to retry payment (a fresh
+   order is created). Verified players cannot register again.
+5. If Razorpay is **not** configured, the UPI QR scanner + 12-digit UTR +
+   admin verification flow remains exactly as before.
+
+Setup:
+
+1. Create a Razorpay account (razorpay.com). **Test mode works without
+   KYC**; live payments need account activation / KYC with college/bank
+   details — only the account owner can complete that.
+2. Dashboard → Settings → API Keys: generate **test keys**
+   (`rzp_test_...`) first. The site clearly labels test mode and no real
+   money is charged.
+3. Dashboard → Settings → Webhooks: add webhook URL
+   `https://nagarjuna-premier-league.onrender.com/razorpay/webhook`,
+   select events **`payment.captured`** and **`order.paid`**, set a
+   webhook secret.
+4. In Render → service → **Environment**, add `RAZORPAY_KEY_ID`,
+   `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` (never commit
+   them to GitHub or send them in chat). Save (Render redeploys).
+5. Set the fee in Admin Dashboard, register a test player, pay with
+   Razorpay test UPI/card, and confirm the player is auto-verified, in
+   the Players Pool, and gets the payment-verified mail. Then replace
+   test keys with live keys (`rzp_live_...`) after KYC.
+
 ## Still open (not invented in code)
 
 - Registration fee amount and college UPI ID (admin enters both in
   Admin Dashboard → Registration Fee; not hard-coded)
-- Online payment gateway (not used — UPI + UTR verification; Razorpay etc.
-  can be added later with a college account)
+- Razorpay live account/KYC and keys (code is ready; test keys first,
+  live keys after activation — see "Razorpay" above)
 - Official auction rules text
 - Final front-page design
 - NCET photo/logo reuse permission

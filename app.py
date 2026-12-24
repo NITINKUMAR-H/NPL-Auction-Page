@@ -9,7 +9,9 @@ Database : PostgreSQL (Neon) when DATABASE_URL is set, else SQLite
 Run:  python app.py   then open http://127.0.0.1:5000
 See README.md for default logins and how to change fee / rules / purse.
 """
+import base64
 import hashlib
+import hmac
 import html as html_lib
 import json
 import os
@@ -291,6 +293,8 @@ CREATE TABLE IF NOT EXISTS players (
     fee_amount_snapshot REAL,
     fee_txn_ref TEXT NOT NULL DEFAULT '',
     fee_paid_at TEXT,
+    razorpay_order_id TEXT NOT NULL DEFAULT '',
+    razorpay_payment_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS rooms (
@@ -421,6 +425,10 @@ def init_db():
         "fee_paid_at": "ALTER TABLE players ADD COLUMN fee_paid_at TEXT",
         "photo_public_id": "ALTER TABLE players ADD COLUMN photo_public_id"
         " TEXT NOT NULL DEFAULT ''",
+        "razorpay_order_id": "ALTER TABLE players ADD COLUMN razorpay_order_id"
+        " TEXT NOT NULL DEFAULT ''",
+        "razorpay_payment_id": "ALTER TABLE players ADD COLUMN razorpay_payment_id"
+        " TEXT NOT NULL DEFAULT ''",
     }
     for column, statement in migrations.items():
         if column not in player_columns:
@@ -505,6 +513,9 @@ def build_registration_email(player):
     status = player.get("fee_status", "pending")
     amount = format_fee(player.get("fee_amount_snapshot"))
     txn_ref = (player.get("fee_txn_ref") or "").strip()
+    razorpay_payment_id = (player.get("razorpay_payment_id") or "").strip()
+    txn_label = ("Razorpay payment ID" if razorpay_payment_id
+                 else "Transaction / UTR ID")
     registered_at = player.get("created_at") or player.get("fee_paid_at") or ""
     if status == "paid_pending_verification":
         subject = "NPL Player Registration Successful - Payment Copy"
@@ -521,20 +532,25 @@ def build_registration_email(player):
         rows = _player_rows(player, [
             ("Registered on", registered_at),
             ("Entry fee amount paid", amount or "To be confirmed by admin"),
-            ("Transaction / UTR ID", txn_ref),
+            (txn_label, txn_ref),
             ("Payment status", fee_label)])
     elif status == "verified":
-        subject = "NPL Player Registration Successful - Payment Copy"
-        heading = "Registration successful"
+        subject = ("NPL Registration Successful - Payment Verified"
+                   if razorpay_payment_id else
+                   "NPL Player Registration Successful - Payment Copy")
+        heading = "Registration successful - payment verified"
         intro = (f"Hello {player['name']}, your registration for the "
                  "Nagarjuna Premier League player auction is successful "
                  "and your entry fee payment is verified.")
-        closing = ("You are in the Players Pool. Departments can bid for "
-                   "you in the live auction.")
+        closing = (("Payment verified automatically at payment time. "
+                    if razorpay_payment_id else "")
+                   + "You are in the Players Pool. Departments can bid for "
+                     "you in the live auction. Keep this email as your "
+                     "payment copy.")
         rows = _player_rows(player, [
             ("Registered on", registered_at),
             ("Entry fee amount paid", amount),
-            ("Transaction / UTR ID", txn_ref),
+            (txn_label, txn_ref),
             ("Payment status", "Verified")])
     else:
         subject = "NPL Player Registration Successful - Fee Pending"
@@ -814,6 +830,97 @@ def fee_settings(db=None):
     }
 
 
+# ------------------------------------------------- Razorpay auto-verify
+def razorpay_config():
+    """Razorpay keys from env only (never hard-coded).
+
+    Test mode keys start with rzp_test_ and are clearly labelled in the
+    UI; live keys start with rzp_live_. Automatic verification happens
+    only at payment time: checkout signature / webhook signature must
+    verify before a player is marked fee-verified.
+    """
+    key_id = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+    key_secret = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+    webhook_secret = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+    return {"key_id": key_id, "key_secret": key_secret,
+            "webhook_secret": webhook_secret,
+            "configured": bool(key_id and key_secret),
+            "test_mode": key_id.startswith("rzp_test_")}
+
+
+def razorpay_amount_paise(amount):
+    """Exact admin fee in paise (Razorpay amount unit)."""
+    return int(round(parse_fee_amount(amount) * 100))
+
+
+def razorpay_create_order(amount, receipt, notes=None):
+    """Create a Razorpay order server-side (REST, basic auth).
+
+    Amount is the exact admin-set fee in paise, locked in the order, so
+    checkout cannot change it. Returns the order dict; raises on failure.
+    """
+    cfg = razorpay_config()
+    if not cfg["configured"]:
+        raise RuntimeError("Razorpay is not configured")
+    payload = json.dumps({
+        "amount": razorpay_amount_paise(amount),
+        "currency": "INR",
+        "receipt": str(receipt)[:40],
+        "payment_capture": 1,
+        "notes": notes or {},
+    }).encode()
+    auth = base64.b64encode(
+        f"{cfg['key_id']}:{cfg['key_secret']}".encode()).decode()
+    req = urllib.request.Request(
+        "https://api.razorpay.com/v1/orders", data=payload,
+        headers={"Authorization": f"Basic {auth}",
+                 "Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        order = json.loads(resp.read().decode())
+    if not order.get("id"):
+        raise RuntimeError("Razorpay order creation failed")
+    return order
+
+
+def razorpay_verify_checkout_signature(order_id, payment_id, signature):
+    """HMAC-SHA256(order_id|payment_id, key_secret) == signature."""
+    cfg = razorpay_config()
+    if not cfg["configured"] or not order_id or not payment_id or not signature:
+        return False
+    expected = hmac.new(cfg["key_secret"].encode(),
+                        f"{order_id}|{payment_id}".encode(),
+                        hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, str(signature).strip())
+
+
+def razorpay_verify_webhook_signature(raw_body, signature):
+    """HMAC-SHA256(raw webhook body, webhook secret) == header."""
+    secret = razorpay_config()["webhook_secret"]
+    if not secret or not signature:
+        return False
+    expected = hmac.new(secret.encode(), raw_body or b"",
+                        hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, str(signature).strip())
+
+
+def razorpay_mark_verified(db, player, payment_id):
+    """Auto-verify a player after Razorpay payment success. Idempotent.
+
+    Returns True only on the first transition to verified (so the
+    confirmation mail is sent once, even if callback + webhook both
+    arrive). A player is never verified before payment success.
+    """
+    if player["fee_status"] == "verified" and \
+            (player["razorpay_payment_id"] or "") == payment_id:
+        return False
+    db.execute(
+        "UPDATE players SET fee_status='verified', fee_paid=1,"
+        " fee_txn_ref=?, razorpay_payment_id=?, fee_paid_at=datetime('now')"
+        " WHERE id=?", (payment_id, payment_id, player["id"]))
+    db.commit()
+    return True
+
+
 def global_base_price(db=None):
     """Current global base price in points (admin-set, for every player)."""
     db = db or get_db()
@@ -850,12 +957,15 @@ def inject_globals():
             branch_joined_room = False
     return {"user": user, "csrf_token": session["csrf_token"],
             "branch_joined_room": branch_joined_room,
+            "razorpay_configured": razorpay_config()["configured"],
+            "razorpay_test_mode": razorpay_config()["test_mode"],
             "departments": DEPARTMENTS, **fee}
 
 
 @app.before_request
 def csrf_check():
-    if request.method == "POST":
+    # Razorpay webhook is authenticated by its HMAC signature instead.
+    if request.method == "POST" and request.path != "/razorpay/webhook":
         sent = request.form.get("csrf_token", "")
         if not sent or not secrets.compare_digest(sent, session.get("csrf_token", "")):
             abort(400, "Invalid or missing CSRF token. Go back and try again.")
@@ -1274,6 +1384,8 @@ def register_player():
         role = request.form.get("role", "Other").strip()
         txn_ref = normalize_utr(request.form.get("fee_txn_ref", ""))
         fee_confirmed = request.form.get("fee_confirmed") == "yes"
+        payment_method = request.form.get("payment_method", "utr").strip()
+        use_razorpay = payment_method == "razorpay"
         errors = []
         if len(name) < 2:
             errors.append("Enter your full name.")
@@ -1283,7 +1395,15 @@ def register_player():
             errors.append("Enter a valid Gmail address (ending in @gmail.com).")
         if role not in ROLES:
             role = "Other"
-        if fee["fee_amount_value"] > 0:
+        if use_razorpay:
+            if fee["fee_amount_value"] <= 0:
+                errors.append("Entry fee amount is to be confirmed by admin "
+                              "before Razorpay payment.")
+            elif not razorpay_config()["configured"]:
+                errors.append("Razorpay payment is not configured yet. "
+                              "Pay by the UPI QR scanner and enter the "
+                              "12-digit UTR instead.")
+        elif fee["fee_amount_value"] > 0:
             if not fee_confirmed:
                 errors.append(
                     f"Pay the registration fee ({fee['fee_amount']}) and tick "
@@ -1301,9 +1421,21 @@ def register_player():
                 errors.append("Photo must be a PNG, JPG, JPEG, WEBP or GIF image.")
             else:
                 photo_name = f"{secrets.token_hex(12)}.{ext}"
-        if not errors and db.execute("SELECT 1 FROM players WHERE usn=?", (usn,)).fetchone():
-            errors.append("This USN is already registered.")
-        if not errors and txn_ref and db.execute(
+        existing = None
+        if not errors:
+            existing = db.execute(
+                "SELECT * FROM players WHERE usn=?", (usn,)).fetchone()
+            if existing:
+                # Retry payment: an unpaid Razorpay registration (pending /
+                # rejected, never verified) may register again with the
+                # same USN to create a fresh order. Verified or
+                # UTR-submitted players are already registered.
+                retryable = use_razorpay and existing["fee_status"] in (
+                    "pending", "rejected")
+                if not retryable:
+                    errors.append("This USN is already registered.")
+                    existing = None
+        if not errors and not use_razorpay and txn_ref and db.execute(
                 "SELECT 1 FROM players WHERE fee_txn_ref=? AND fee_txn_ref<>''",
                 (txn_ref,)).fetchone():
             errors.append("This UTR is already used for another registration. "
@@ -1344,6 +1476,57 @@ def register_player():
                 os.makedirs(UPLOAD_DIR, exist_ok=True)
                 photo.save(os.path.join(UPLOAD_DIR, photo_name))
         base_price = global_base_price(db)
+        if use_razorpay:
+            # Pending registration first — never verified before payment
+            # success. Exact admin amount is locked in the Razorpay order.
+            if existing:
+                db.execute(
+                    "UPDATE players SET name=?, gmail=?, role=?,"
+                    " photo=?, photo_public_id=?, base_price=?,"
+                    " fee_status='pending', fee_paid=0,"
+                    " fee_amount_snapshot=?, fee_txn_ref='',"
+                    " razorpay_payment_id='', fee_paid_at=NULL WHERE id=?",
+                    (name, gmail, role,
+                     photo_name or existing["photo"],
+                     photo_public_id or existing["photo_public_id"],
+                     base_price, fee["fee_amount_value"], existing["id"]))
+                player_id = existing["id"]
+            else:
+                db.execute(
+                    "INSERT INTO players(name,usn,gmail,photo,photo_public_id,"
+                    "role,base_price,fee_status,fee_amount_snapshot)"
+                    " VALUES(?,?,?,?,?,?,?,'pending',?)",
+                    (name, usn, gmail, photo_name, photo_public_id, role,
+                     base_price, fee["fee_amount_value"]))
+                player_id = db.execute(
+                    "SELECT id FROM players WHERE usn=?",
+                    (usn,)).fetchone()["id"]
+            db.commit()
+            try:
+                order = razorpay_create_order(
+                    fee["fee_amount_value"],
+                    receipt=f"npl-{player_id}-{int(time.time())}",
+                    notes={"usn": usn, "player_id": str(player_id)})
+            except Exception:
+                app.logger.exception("Razorpay order creation failed")
+                flash("Razorpay payment could not be started. Your "
+                      "registration is saved as pending — register again "
+                      "with the same USN to retry payment, or pay by the "
+                      "UPI QR scanner.", "error")
+                return redirect(url_for("register_player"))
+            db.execute("UPDATE players SET razorpay_order_id=? WHERE id=?",
+                       (order["id"], player_id))
+            db.commit()
+            player = db.execute("SELECT * FROM players WHERE id=?",
+                                (player_id,)).fetchone()
+            cfg = razorpay_config()
+            return render_template(
+                "razorpay_checkout.html", player=player,
+                razorpay_key_id=cfg["key_id"],
+                razorpay_order_id=order["id"],
+                razorpay_amount_paise=razorpay_amount_paise(
+                    fee["fee_amount_value"]),
+                razorpay_test_mode=cfg["test_mode"])
         if fee["fee_amount_value"] > 0:
             db.execute(
                 "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
@@ -1392,6 +1575,95 @@ def register_player():
         return redirect(url_for("register_player"))
     return render_template("register_player.html", roles=ROLES, form={},
                            start_step=1)
+
+
+def _razorpay_auto_verify(db, player, payment_id):
+    """Mark verified (once) + send registration/payment-verified mail."""
+    first = razorpay_mark_verified(db, player, payment_id)
+    if first:
+        saved = db.execute("SELECT * FROM players WHERE id=?",
+                           (player["id"],)).fetchone()
+        try:
+            send_registration_confirmation(dict(saved))
+        except Exception:
+            app.logger.exception("Razorpay confirmation email error")
+    return first
+
+
+@app.route("/razorpay/verify", methods=["POST"])
+def razorpay_verify():
+    """Checkout callback: verify signature, then auto-verify the player.
+
+    Automatic verification happens at payment time only — a bad/missing
+    signature never verifies anyone; the pending registration can retry.
+    """
+    order_id = request.form.get("razorpay_order_id", "").strip()
+    payment_id = request.form.get("razorpay_payment_id", "").strip()
+    signature = request.form.get("razorpay_signature", "").strip()
+    db = get_db()
+    player = db.execute(
+        "SELECT * FROM players WHERE razorpay_order_id=? AND razorpay_order_id<>''",
+        (order_id,)).fetchone() if order_id else None
+    if player is None or not razorpay_verify_checkout_signature(
+            order_id, payment_id, signature):
+        flash("Razorpay payment could not be verified. If money was "
+              "debited, wait a few minutes — the webhook may still confirm "
+              "it — or register again with the same USN to retry payment.",
+              "error")
+        return redirect(url_for("register_player"))
+    _razorpay_auto_verify(db, player, payment_id)
+    flash("Payment successful and verified automatically. You are "
+          "registered for the Nagarjuna Premier League and are now in "
+          "the Players Pool.", "success")
+    return redirect(url_for("register_player"))
+
+
+@app.route("/razorpay/webhook", methods=["POST"])
+def razorpay_webhook():
+    """Backup auto-verification from Razorpay webhooks (idempotent).
+
+    Configure in Razorpay Dashboard → Webhooks:
+    https://nagarjuna-premier-league.onrender.com/razorpay/webhook
+    with events payment.captured and order.paid, and set
+    RAZORPAY_WEBHOOK_SECRET in Render to the webhook secret.
+    """
+    raw = request.get_data(cache=True) or b""
+    if not razorpay_verify_webhook_signature(
+            raw, request.headers.get("X-Razorpay-Signature", "")):
+        return jsonify({"ok": False, "error": "invalid signature"}), 400
+    try:
+        payload = json.loads(raw.decode() or "{}")
+    except ValueError:
+        return jsonify({"ok": False, "error": "invalid json"}), 400
+    event = payload.get("event", "")
+    if event not in ("payment.captured", "order.paid"):
+        return jsonify({"ok": True, "ignored": event})
+    entity = ((payload.get("payload") or {}).get("payment") or {}).get(
+        "entity") or {}
+    if not entity and event == "order.paid":
+        entity = ((payload.get("payload") or {}).get("order") or {}).get(
+            "entity") or {}
+        payment_id = entity.get("id", "") if str(
+            entity.get("id", "")).startswith("pay_") else ""
+        order_id = entity.get("id", "")
+    else:
+        payment_id = entity.get("id", "")
+        order_id = entity.get("order_id", "")
+    amount_paise = entity.get("amount")
+    db = get_db()
+    player = db.execute(
+        "SELECT * FROM players WHERE razorpay_order_id=? AND razorpay_order_id<>''",
+        (order_id,)).fetchone() if order_id else None
+    if player is None:
+        return jsonify({"ok": True, "ignored": "unknown order"})
+    if amount_paise is not None and int(amount_paise) != razorpay_amount_paise(
+            player["fee_amount_snapshot"]):
+        app.logger.warning("Razorpay webhook amount mismatch for order %s",
+                           order_id)
+        return jsonify({"ok": False, "error": "amount mismatch"}), 400
+    if payment_id:
+        _razorpay_auto_verify(db, player, payment_id)
+    return jsonify({"ok": True})
 
 
 # ---------------------------------------------------------------- auth

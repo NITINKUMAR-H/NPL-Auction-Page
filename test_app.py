@@ -1360,4 +1360,167 @@ check("database stays authoritative after env restored",
       and b"Admin Dashboard" in
       login(auction.app.test_client(), "admin", "admin123").data)
 
+# Razorpay automatic verification (mocked order creation + Brevo mail;
+# test-mode keys only, no real payment).
+import hashlib as _hashlib
+import hmac as _hmac
+_rzp_admin = auction.app.test_client()
+login(_rzp_admin, "admin", "admin123")
+post(_rzp_admin, "/admin/settings/fee",
+     {"fee_amount": "200", "fee_upi_id": "testcollege@okbank",
+      "fee_instructions": ""})
+_rzp_guest = auction.app.test_client()
+r = _rzp_guest.get("/register-player")
+check("razorpay not configured: QR+UTR fallback only, no Razorpay button",
+      b"Pay with Razorpay" not in r.data and b"upi-qr" in r.data)
+os.environ["RAZORPAY_KEY_ID"] = "rzp_test_notreal"
+os.environ["RAZORPAY_KEY_SECRET"] = "test-secret-not-real"
+os.environ["RAZORPAY_WEBHOOK_SECRET"] = "webhook-secret-not-real"
+os.environ["BREVO_API_KEY"] = "test-key-not-real"
+os.environ["MAIL_FROM"] = "npl-test@example.com"
+_rzp_orders = []
+_rzp_mails = []
+
+
+def _fake_create_order(amount, receipt, notes=None):
+    _rzp_orders.append({"amount": amount, "receipt": receipt,
+                        "notes": notes})
+    return {"id": f"order_test{len(_rzp_orders)}", "amount": 20000,
+            "currency": "INR", "status": "created"}
+
+
+_real_create_order = auction.razorpay_create_order
+auction.razorpay_create_order = _fake_create_order
+auction.urllib.request.urlopen = lambda req, timeout=None: (
+    _rzp_mails.append(_json.loads(req.data.decode())), _FakeResp())[1]
+try:
+    r = _rzp_guest.get("/register-player")
+    check("razorpay configured: Pay button, exact amount, test mode labelled",
+          b"Pay \xe2\x82\xb9200 with Razorpay" in r.data
+          and b"automatic verification" in r.data
+          and b"Test mode" in r.data and b"upi-qr" in r.data)
+    r = post(_rzp_guest, "/register-player",
+             {"name": "Razor Pay", "usn": "1NC24CS910",
+              "gmail": "razorpay@gmail.com", "role": "Batsman",
+              "payment_method": "razorpay"})
+    check("razorpay: pending registration + checkout with locked order",
+          b"checkout.razorpay.com" in r.data
+          and b"order_test1" in r.data and b"20000" in r.data
+          and b"rzp_test_notreal" in r.data
+          and _rzp_orders[-1]["amount"] == 200)
+    with auction.app.app_context():
+        _rp = auction.get_db().execute(
+            "SELECT * FROM players WHERE usn='1NC24CS910'").fetchone()
+    check("razorpay: not verified before payment success",
+          _rp["fee_status"] == "pending"
+          and _rp["razorpay_order_id"] == "order_test1"
+          and b"Razor Pay" not in _rzp_admin.get("/players").data)
+    r = post(_rzp_guest, "/razorpay/verify",
+             {"razorpay_order_id": "order_test1",
+              "razorpay_payment_id": "pay_test910",
+              "razorpay_signature": "bad-signature"})
+    with auction.app.app_context():
+        _rp = auction.get_db().execute(
+            "SELECT fee_status FROM players WHERE usn='1NC24CS910'"
+        ).fetchone()
+    check("razorpay: bad signature never verifies",
+          b"could not be verified" in r.data
+          and _rp["fee_status"] == "pending" and not _rzp_mails)
+    _sig = _hmac.new(b"test-secret-not-real",
+                     b"order_test1|pay_test910",
+                     _hashlib.sha256).hexdigest()
+    r = post(_rzp_guest, "/razorpay/verify",
+             {"razorpay_order_id": "order_test1",
+              "razorpay_payment_id": "pay_test910",
+              "razorpay_signature": _sig})
+    with auction.app.app_context():
+        _rp = auction.get_db().execute(
+            "SELECT * FROM players WHERE usn='1NC24CS910'").fetchone()
+    _mail = _rzp_mails[-1] if _rzp_mails else {}
+    check("razorpay: signature success auto-verifies + pool + mail",
+          b"verified automatically" in r.data
+          and _rp["fee_status"] == "verified" and _rp["fee_paid"] == 1
+          and _rp["razorpay_payment_id"] == "pay_test910"
+          and b"Razor Pay" in _rzp_admin.get("/players").data
+          and len(_rzp_mails) == 1
+          and "Payment Verified" in _mail["subject"]
+          and "₹200" in _mail["textContent"]
+          and "pay_test910" in _mail["textContent"])
+    # Webhook backup for a second player; callback never happens.
+    r = post(_rzp_guest, "/register-player",
+             {"name": "Webhook Pay", "usn": "1NC24CS911",
+              "gmail": "webhookpay@gmail.com", "role": "Bowler",
+              "payment_method": "razorpay"})
+    check("razorpay webhook player pending with new order",
+          b"order_test2" in r.data)
+    _wh_body = _json.dumps({
+        "event": "payment.captured",
+        "payload": {"payment": {"entity": {
+            "id": "pay_test911", "order_id": "order_test2",
+            "amount": 20000, "currency": "INR", "status": "captured"}}}}
+    ).encode()
+    _wh_sig = _hmac.new(b"webhook-secret-not-real", _wh_body,
+                        _hashlib.sha256).hexdigest()
+    r = _rzp_guest.post("/razorpay/webhook", data=_wh_body,
+                        content_type="application/json",
+                        headers={"X-Razorpay-Signature": "bad"})
+    check("razorpay webhook: bad signature rejected",
+          r.status_code == 400)
+    r = _rzp_guest.post("/razorpay/webhook", data=_wh_body,
+                        content_type="application/json",
+                        headers={"X-Razorpay-Signature": _wh_sig})
+    with auction.app.app_context():
+        _wp = auction.get_db().execute(
+            "SELECT fee_status, razorpay_payment_id FROM players"
+            " WHERE usn='1NC24CS911'").fetchone()
+    check("razorpay webhook: captured auto-verifies + mail",
+          r.status_code == 200 and _wp["fee_status"] == "verified"
+          and _wp["razorpay_payment_id"] == "pay_test911"
+          and len(_rzp_mails) == 2
+          and "pay_test911" in _rzp_mails[-1]["textContent"])
+    r = _rzp_guest.post("/razorpay/webhook", data=_wh_body,
+                        content_type="application/json",
+                        headers={"X-Razorpay-Signature": _wh_sig})
+    _sig2 = _hmac.new(b"test-secret-not-real",
+                      b"order_test2|pay_test911",
+                      _hashlib.sha256).hexdigest()
+    post(_rzp_guest, "/razorpay/verify",
+         {"razorpay_order_id": "order_test2",
+          "razorpay_payment_id": "pay_test911",
+          "razorpay_signature": _sig2})
+    check("razorpay webhook+callback idempotent: mail sent once",
+          r.status_code == 200 and len(_rzp_mails) == 2)
+    # Retry payment: pending player registers again with same USN.
+    post(_rzp_guest, "/register-player",
+         {"name": "Retry Pay", "usn": "1NC24CS912",
+          "gmail": "retrypay@gmail.com", "role": "Other",
+          "payment_method": "razorpay"})
+    r = post(_rzp_guest, "/register-player",
+             {"name": "Retry Pay", "usn": "1NC24CS912",
+              "gmail": "retrypay@gmail.com", "role": "Other",
+              "payment_method": "razorpay"})
+    with auction.app.app_context():
+        _rows = auction.get_db().execute(
+            "SELECT COUNT(*) AS n FROM players WHERE usn='1NC24CS912'"
+        ).fetchone()["n"]
+        _retry = auction.get_db().execute(
+            "SELECT razorpay_order_id, fee_status FROM players"
+            " WHERE usn='1NC24CS912'").fetchone()
+    check("razorpay retry: same USN reuses pending row, fresh order",
+          b"order_test4" in r.data and _rows == 1
+          and _retry["razorpay_order_id"] == "order_test4"
+          and _retry["fee_status"] == "pending")
+    r = post(_rzp_guest, "/register-player",
+             {"name": "Razor Pay", "usn": "1NC24CS910",
+              "gmail": "razorpay@gmail.com", "role": "Batsman",
+              "payment_method": "razorpay"})
+    check("razorpay verified USN cannot register again",
+          b"already registered" in r.data)
+finally:
+    auction.razorpay_create_order = _real_create_order
+    auction.urllib.request.urlopen = _real_urlopen
+    for _k in ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
+               "RAZORPAY_WEBHOOK_SECRET", "BREVO_API_KEY", "MAIL_FROM"):
+        os.environ.pop(_k, None)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

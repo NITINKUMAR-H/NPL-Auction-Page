@@ -47,7 +47,7 @@
 {% endif %}
 {% if players %}
 <div class="table-wrap"><table>
-<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Entry fee status</th><th>Entry fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th><th>Delete player</th></tr>
+<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Entry fee status</th><th>Entry fee amount</th><th>UTR / Razorpay payment ID</th><th>Verify payment</th><th>Delete player</th></tr>
 {% for p in players %}
 <tr><td>{% if p.photo %}<img class="thumb" src="{{ photo_url(p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
 <td><strong>{{ p.name }}</strong></td>
