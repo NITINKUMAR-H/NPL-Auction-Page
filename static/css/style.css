@@ -1031,6 +1031,19 @@ nav.main{flex:0 1 auto;min-width:0;justify-content:flex-end}
 .admin-panel .reauction-box{background:rgba(246,135,42,.14);
  border-color:rgba(246,135,42,.75);margin:14px 0 4px}
 .admin-panel .reauction-box p{color:#ffe8d1}
+/* Always-visible admin re-auction option: disabled + reason until eligible */
+.reauction-box.is-disabled{border-color:#cbd5e1;border-top-color:#94a3b8;background:#f8fafc}
+.reauction-box.is-disabled h2{color:var(--navy)}
+.reauction-box .reauction-reason{font-weight:600}
+.reauction-box.is-disabled .reauction-reason{color:#475569}
+.reauction-approve-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.admin-panel .reauction-box.is-disabled{background:rgba(148,163,184,.16);border-color:rgba(203,213,225,.6)}
+.admin-panel .reauction-box h2{color:#fff}
+.admin-panel .reauction-box.is-disabled h2{color:#fff}
+.admin-panel .reauction-box.is-disabled .reauction-reason{color:#e2e8f0}
+.admin-room-reauction{margin-top:14px}
+.admin-room-reauction h3{margin:0 0 4px;font-size:1rem}
+.admin-room-reauction .reauction-box{margin:6px 0 10px}
 /* Team chips: name on its own line, purse/squad clean below (desktop too) */
 .team-chip{flex:1 0 188px}
 .team-chip strong{display:block;margin:0 0 3px}

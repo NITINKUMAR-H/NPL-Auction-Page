@@ -1,0 +1,15 @@
+{# Always visible to admin: enabled only when eligible, else disabled + reason.
+   Expects: room, reauction (dict from reauction_status). Admin-only include. #}
+<section class="reauction-box{% if reauction.eligible %} is-eligible{% else %} is-disabled{% endif %}"
+         aria-label="Re-auction of unsold players">
+  <h2>Re-auction of Unsold Players</h2>
+  <p class="reauction-reason">{{ reauction.reason }}</p>
+  <form method="post"
+        action="{{ url_for('admin_room_action', room_id=room.id, action='approve-reauction') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary reauction-approve-btn" type="submit"
+            {% if not reauction.eligible %}disabled aria-disabled="true"
+            title="{{ reauction.reason }}"{% endif %}>
+      Approve Re-auction of Unsold Players</button>
+  </form>
+</section>

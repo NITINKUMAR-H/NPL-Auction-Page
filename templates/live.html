@@ -274,22 +274,10 @@
           <ul class="squad-check">
             {% for s in squads %}<li>{{ s.branch }}: {{ s.squad }} players</li>{% endfor %}
           </ul>
-          {% if needs_reauction and unsold_count and room.phase == 'main' %}
-            <div class="reauction-box">
-              <p><strong>Re-auction of unsold players:</strong> some team is
-                 below {{ team_min }} and {{ unsold_count }} unsold player(s)
-                 remain. Only you (admin) decide — approve and the unsold
-                 players come up again one by one with the 10-second timer.</p>
-              {{ admin_btn('approve-reauction', 'Approve Re-auction of Unsold Players', primary=true) }}
-            </div>
-          {% elif room.phase == 'main' and not needs_reauction %}
-            <p class="admin-panel-note">All teams have {{ team_min }}–{{ team_max }} players.
-               No re-auction required. Results are final.</p>
-          {% else %}
-            <p class="admin-panel-note">Results are final.
-              <a href="{{ url_for('results', room_id=room.id) }}">See results</a></p>
-          {% endif %}
         {% endif %}
+        {% with room=room, reauction=reauction %}
+          {% include "_reauction_box.html" %}
+        {% endwith %}
         <details class="admin-rules-edit">
           <summary>Edit rules text for this room</summary>
           <form method="post" action="{{ url_for('admin_update_rules', room_id=room.id) }}">

@@ -1455,6 +1455,42 @@ def team_size_status(db, room_id):
     return needs, unsold, squads
 
 
+def reauction_status(db, room):
+    """Admin re-auction option state: always visible to admin, enabled
+    only when eligible, otherwise a clear reason it is disabled.
+
+    Eligibility itself is unchanged: main auction finished, a team below
+    TEAM_MIN, and unsold players remain. Only the admin decides.
+    """
+    needs, unsold_count, squads = team_size_status(db, room["id"])
+    eligible = False
+    if room["phase"] == "reauction" and room["status"] != "finished":
+        reason = ("Re-auction is already running — unsold players are "
+                  "coming up again now.")
+    elif room["phase"] == "reauction" or room["reauction_approved"]:
+        reason = "Re-auction already done for this room. Results are final."
+    elif room["status"] != "finished":
+        reason = ("Auction not finished yet — this button enables after the "
+                  "main auction finishes, if a team is below "
+                  f"{TEAM_MIN} players and unsold players remain.")
+    elif not squads:
+        reason = "No branch joined this room, so no re-auction is required."
+    elif not needs:
+        reason = (f"All teams have {TEAM_MIN}+ players — "
+                  "no re-auction required. Results are final.")
+    elif unsold_count == 0:
+        reason = "No unsold players left for a re-auction."
+    else:
+        eligible = True
+        reason = (f"A team is below {TEAM_MIN} players and {unsold_count} "
+                  "unsold player(s) remain. Only you (admin) decide — "
+                  "approve and the unsold players come up again one by "
+                  "one with the 10-second timer.")
+    return {"eligible": eligible, "reason": reason,
+            "needs_reauction": needs, "unsold_count": unsold_count,
+            "squads": squads}
+
+
 def advance_to_next_player(db, room_id, now=None):
     """Move next upcoming player to current, or finish the auction.
 
@@ -1602,9 +1638,11 @@ def reports():
 @app.route("/rooms/<int:room_id>/results")
 def results(room_id):
     state = room_state(room_id)
-    needs, unsold_count, squads = team_size_status(get_db(), room_id)
-    return render_template("results.html", state=state, needs_reauction=needs,
-                           unsold_count=unsold_count, squads=squads,
+    reauction = reauction_status(get_db(), state["room"])
+    return render_template("results.html", state=state,
+                           needs_reauction=reauction["needs_reauction"],
+                           unsold_count=reauction["unsold_count"],
+                           squads=reauction["squads"], reauction=reauction,
                            team_min=TEAM_MIN, team_max=TEAM_MAX)
 
 
@@ -2228,7 +2266,10 @@ def lobby(room_id):
     state = room_state(room_id)
     user = current_user()
     joined = any(b["id"] == user["id"] for b in state["branches"])
-    return render_template("lobby.html", state=state, joined=joined)
+    reauction = (reauction_status(get_db(), state["room"])
+                 if user["role"] == "admin" else None)
+    return render_template("lobby.html", state=state, joined=joined,
+                           reauction=reauction)
 
 
 @app.route("/rooms/<int:room_id>/join", methods=["POST"])
@@ -2283,9 +2324,11 @@ def live_auction(room_id):
             return redirect(url_for("lobby", room_id=room_id))
         if room["status"] in ("rules", "live", "stopped") and not my["rules_ack"]:
             return redirect(url_for("rules", room_id=room_id))
-    needs, unsold_count, squads = team_size_status(get_db(), room_id)
-    return render_template("live.html", state=state, my=my, needs_reauction=needs,
-                           unsold_count=unsold_count, squads=squads,
+    reauction = reauction_status(get_db(), room)
+    return render_template("live.html", state=state, my=my,
+                           needs_reauction=reauction["needs_reauction"],
+                           unsold_count=reauction["unsold_count"],
+                           squads=reauction["squads"], reauction=reauction,
                            team_min=TEAM_MIN, team_max=TEAM_MAX)
 
 
@@ -2487,7 +2530,12 @@ def admin_dashboard():
 @admin_required
 def admin_rooms_page():
     """Auction Rooms page: create a room + rooms list. Admin only."""
-    rooms = get_db().execute("SELECT * FROM rooms ORDER BY id DESC").fetchall()
+    db = get_db()
+    rooms = []
+    for row in db.execute("SELECT * FROM rooms ORDER BY id DESC").fetchall():
+        room = dict(row)
+        room["reauction"] = reauction_status(db, row)
+        rooms.append(room)
     return render_template("admin_rooms.html", rooms=rooms,
                            default_rules=DEFAULT_RULES)
 

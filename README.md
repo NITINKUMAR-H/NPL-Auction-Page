@@ -172,8 +172,11 @@ Never share the real passwords in chat or commit them to GitHub.
    at 15. After the main auction a team-size check runs; unsold players are
    re-auctioned **only after** the main auction, **only if** a team is below
    11, and **only if the admin approves — only admin decides**. The clear
-   **Approve Re-auction of Unsold Players** button is shown to the admin on
-   both the live screen and the Results page; branches see no button (only
+   **Approve Re-auction of Unsold Players** option is **always visible to
+   the admin** (live screen, Results page, Lobby and Auction Rooms) so it is
+   easy to find: orange and enabled only when eligible, otherwise disabled
+   with the reason shown (auction not finished yet / no unsold players / all
+   teams have 11+ players / re-auction already done). Branches see no button (only
    "only the admin decides") and branch/guest attempts are blocked by the
    server (403 / login). On approval the unsold players come up again one by
    one with the same 10-second timer and PLACE BID button; timer expiry sells

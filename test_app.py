@@ -436,6 +436,25 @@ check("api state: current/upcoming/sold/unsold + leading",
       and state["sold"] == [] and state["unsold"] == []
       and state["leading_branch"] == "ECE" and state["current_bid"] == 700)
 
+# Re-auction option ALWAYS visible to admin (disabled + reason before finish)
+for _path, _label in [(f"/rooms/{room_id}/live", "live"),
+                      (f"/rooms/{room_id}/results", "results"),
+                      (f"/rooms/{room_id}/lobby", "lobby"),
+                      ("/admin/manage-rooms", "auction rooms")]:
+    r = c.get(_path)
+    check(f"admin sees re-auction option disabled+reason on {_label} before finish",
+          b"Re-auction of Unsold Players" in r.data
+          and b"Approve Re-auction of Unsold Players" in r.data
+          and b"Auction not finished yet" in r.data
+          and b"reauction-approve-btn\" type=\"submit\"" in r.data
+          and b"disabled" in r.data)
+r = b.get(f"/rooms/{room_id}/live")
+check("branch live before finish: no re-auction button",
+      b"Approve Re-auction" not in r.data)
+r = b.get(f"/rooms/{room_id}/lobby")
+check("branch lobby: no re-auction button",
+      b"Approve Re-auction" not in r.data)
+
 # Re-auction gate: cannot approve before main auction finishes
 r = post(c, f"/admin/rooms/{room_id}/approve-reauction")
 check("re-auction blocked before main auction ends", b"only be approved after" in r.data)
@@ -455,7 +474,9 @@ check("results not final before re-auction check", b"Not final yet" in r.data
       and b"Test One" in r.data and b"700 pts" in r.data and b"Unsold" in r.data)
 check("admin sees clear Approve Re-auction button on results page",
       b"Approve Re-auction of Unsold Players" in r.data
-      and b"only the admin decides" in r.data)
+      and b"Only you (admin) decide" in r.data
+      and b"is-eligible" in r.data
+      and b'reauction-approve-btn" type="submit"\n            disabled' not in r.data)
 r = b.get(f"/rooms/{room_id}/results")
 check("branch results: no re-auction button, only admin decides",
       b"Approve Re-auction" not in r.data
@@ -514,6 +535,9 @@ r = c.get(f"/rooms/{room_id}/results")
 check("final results: sold rows + unsold listed, no leaderboard",
       b"Final results" in r.data and b"Test Two" in r.data and b"CSE" in r.data
       and b"leaderboard" not in r.data.lower())
+check("admin results after re-auction: option visible, disabled, already done",
+      b"Approve Re-auction of Unsold Players" in r.data
+      and b"Re-auction already done" in r.data and b"is-disabled" in r.data)
 r = c.get("/")
 check("home room and sold counts match database",
       b"<b>1</b><span>AUCTION ROOMS</span>" in r.data

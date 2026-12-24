@@ -29,6 +29,14 @@
     <a class="btn btn-navy btn-small" href="{{ url_for('live_auction', room_id=room.id) }}">Live (watch)</a>
     <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
 {% endfor %}</table></div>
+{% for room in rooms %}
+<div class="admin-room-reauction">
+  <h3>{{ room.name }} — re-auction option</h3>
+  {% with room=room, reauction=room.reauction %}
+    {% include "_reauction_box.html" %}
+  {% endwith %}
+</div>
+{% endfor %}
 {% else %}<p class="muted">No rooms yet.</p>{% endif %}</section>
 </div>
 {% endblock %}
