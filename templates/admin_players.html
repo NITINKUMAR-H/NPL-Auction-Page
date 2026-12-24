@@ -22,10 +22,11 @@
 </section>
 <p class="muted">Every registration from the separate Register page appears here.
    Entry fee: <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
-   New players must pay the entry fee by UPI while registering and enter their
-   transaction / reference ID (UTR). Check the UTR below against the college
-   UPI account, then click Verify. Only entry-fee-verified players enter the
-   auction pool.</p>
+   New players scan the exact-amount UPI QR scanner while registering and enter
+   their 12-digit UTR. <strong>Verify only after checking the money is received
+   in the college UPI account for that UTR and exact amount</strong> — the QR
+   scanner cannot auto-confirm receipt. Then click Verify (or Reject if not
+   received). Only entry-fee-verified players enter the auction pool.</p>
 {% if players %}
 <section class="card danger-zone">
   <h2>Delete players</h2>

@@ -31,9 +31,11 @@
 
 <section class="card"><h2>Registration Fee — applicant pays while registering</h2>
 <p class="muted">Set the fee and college UPI ID <strong>before registrations open</strong>.
-  Applicants pay by UPI during registration and enter their transaction /
-  reference ID (UTR); you then verify or reject each payment in
-  Registered Players. Leave the fee blank only if the amount is not decided
+  Step 2 of registration then shows a <strong>UPI QR scanner with this exact
+  amount fixed in it</strong>, so applicants cannot pay more or less by mistake.
+  They enter their 12-digit UTR; you verify or reject each payment in
+  Registered Players only after checking the money is received in the college
+  UPI account. Leave the fee blank only if the amount is not decided
   yet — the Register page will show "amount to be confirmed" and
   registrations will stay fee-pending.</p>
 <form method="post" action="{{ url_for('admin_fee_setting') }}">

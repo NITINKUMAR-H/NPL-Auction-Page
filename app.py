@@ -31,6 +31,8 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import segno
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # DATA_DIR / INSTANCE_DIR point at the writable data folder. On Render with a
 # persistent disk, set DATA_DIR to the disk mount path (e.g. /var/data) so the
@@ -747,19 +749,68 @@ def format_fee(amount):
     return f"\u20b9{amount:,.0f}" if amount.is_integer() else f"\u20b9{amount:,.2f}"
 
 
+def upi_payment_uri(amount, upi_id):
+    """UPI deep link with the admin-set amount fixed in the payload.
+
+    Scanning the QR (or opening the link) opens a UPI app with the payee
+    and the exact entry-fee amount pre-filled, so the player does not
+    type an amount and cannot pay more or less by mistake. Returns ""
+    when the admin has not set both the fee amount and the college UPI ID.
+    A static UPI QR cannot confirm that money was received — admin
+    verification against the college UPI account is the confirmation step.
+    """
+    amount = parse_fee_amount(amount)
+    upi_id = (upi_id or "").strip()
+    if not amount or not upi_id:
+        return ""
+    query = urllib.parse.urlencode({
+        "pa": upi_id,
+        "pn": "Nagarjuna Premier League",
+        "am": f"{amount:.2f}",
+        "cu": "INR",
+        "tn": "NPL Entry Fee",
+    }, quote_via=urllib.parse.quote)
+    return f"upi://pay?{query}"
+
+
+def upi_qr_data_uri(amount, upi_id):
+    """SVG data URI of the exact-amount UPI QR code ("" if not configured)."""
+    uri = upi_payment_uri(amount, upi_id)
+    if not uri:
+        return ""
+    return segno.make(uri, error="m").svg_data_uri(scale=6, border=2)
+
+
+def normalize_utr(value):
+    """Fixed UTR format: exactly 12 digits (standard UPI UTR).
+
+    Whitespace is removed; anything else (letters, wrong length) is
+    rejected by the caller. Returns the cleaned value.
+    """
+    return re.sub(r"\s+", "", str(value or ""))
+
+
+def valid_utr(value):
+    return bool(re.fullmatch(r"\d{12}", normalize_utr(value)))
+
+
 def fee_settings(db=None):
     db = db or get_db()
     values = {row["key"]: row["value"] for row in db.execute(
         "SELECT key, value FROM settings"
         " WHERE key IN ('fee_amount','fee_upi_id','fee_instructions')")}
     amount = parse_fee_amount(values.get("fee_amount", ""))
+    upi_id = values.get("fee_upi_id", "").strip()
     return {
         "fee_amount": format_fee(amount),
         "fee_amount_value": amount,
         "fee_amount_input": (f"{amount:.0f}" if amount.is_integer() else f"{amount:.2f}")
         if amount else "",
-        "fee_upi_id": values.get("fee_upi_id", "").strip(),
+        "fee_upi_id": upi_id,
         "fee_instructions": values.get("fee_instructions", "").strip(),
+        # Exact-amount UPI QR scanner (only when fee + UPI ID are set).
+        "fee_upi_uri": upi_payment_uri(amount, upi_id),
+        "fee_upi_qr": upi_qr_data_uri(amount, upi_id),
     }
 
 
@@ -783,7 +834,8 @@ def inject_globals():
         fee = fee_settings()
     except DB_ERRORS:
         fee = {"fee_amount": "", "fee_amount_value": 0.0, "fee_amount_input": "",
-               "fee_upi_id": "", "fee_instructions": ""}
+               "fee_upi_id": "", "fee_instructions": "",
+               "fee_upi_uri": "", "fee_upi_qr": ""}
     user = current_user()
     # Department More menu: Players Pool + Reports & History appear only
     # after the department has joined an auction room (registered as a
@@ -1220,7 +1272,7 @@ def register_player():
         usn = request.form.get("usn", "").strip().upper()
         gmail = request.form.get("gmail", "").strip().lower()
         role = request.form.get("role", "Other").strip()
-        txn_ref = request.form.get("fee_txn_ref", "").strip().upper()
+        txn_ref = normalize_utr(request.form.get("fee_txn_ref", ""))
         fee_confirmed = request.form.get("fee_confirmed") == "yes"
         errors = []
         if len(name) < 2:
@@ -1236,10 +1288,11 @@ def register_player():
                 errors.append(
                     f"Pay the registration fee ({fee['fee_amount']}) and tick "
                     f"\"I have paid {fee['fee_amount']}\" to complete registration.")
-            if not re.fullmatch(r"[A-Z0-9][A-Z0-9\-/]{5,39}", txn_ref):
+            if not valid_utr(txn_ref):
                 errors.append(
-                    "Enter the payment transaction / reference ID (UTR) from "
-                    "your UPI payment. Registration is not complete without payment.")
+                    "Enter the 12-digit UTR (transaction / reference ID) from "
+                    "your UPI payment — exactly 12 numbers, no letters. "
+                    "Registration is not complete without payment.")
         photo_name = ""
         photo = request.files.get("photo")
         if photo and photo.filename:
@@ -1253,8 +1306,8 @@ def register_player():
         if not errors and txn_ref and db.execute(
                 "SELECT 1 FROM players WHERE fee_txn_ref=? AND fee_txn_ref<>''",
                 (txn_ref,)).fetchone():
-            errors.append("This payment transaction / reference ID is already used "
-                          "for another registration.")
+            errors.append("This UTR is already used for another registration. "
+                          "Each payment UTR can be used only once.")
         if errors:
             for e in errors:
                 flash(e, "error")
@@ -1298,8 +1351,9 @@ def register_player():
                 " VALUES(?,?,?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
                 (name, usn, gmail, photo_name, photo_public_id, role, base_price,
                  fee["fee_amount_value"], txn_ref))
-            message = ("Registration saved. Your fee payment has been submitted "
-                       "and is pending admin verification. You will enter the "
+            message = ("Registration saved. Paid - waiting admin verification: "
+                       "the admin will verify after your payment is received "
+                       "in the college UPI account. You will enter the "
                        "auction pool after the admin verifies your payment.")
         else:
             db.execute(

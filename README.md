@@ -89,17 +89,31 @@ Never share the real passwords in chat or commit them to GitHub.
    webpage (`/register-player`), a two-step flow: **Step 1** player details
    (name, USN, Gmail, role, photo), then **Next: Entry Fee** to **Step 2**
    (fee amount, college UPI ID, payment instructions, summary, Back button).
-   When a fee is set, the applicant pays that amount by UPI to the college
-   UPI ID shown in Step 2, enters the payment **transaction / reference ID
-   (UTR)**, and ticks "I have paid ₹<amount>". Registration is rejected
-   without the transaction ID and confirmation. There is no online payment
-   gateway: this is UPI payment + UTR verification, so no gateway account or
-   credentials are needed. A gateway such as Razorpay can be added later
-   with a college account.
-3. **Admin verifies each payment** in **Admin → Registered Players**: every
-   registration shows fee status, amount paid, transaction/reference ID and
-   time, with total / verified / pending / rejected counts. Check the UTR
-   against the college UPI account, then click **Verify** (or **Reject**).
+   When a fee amount + college UPI ID are set, Step 2 shows a **UPI QR
+   scanner with the exact admin-set amount fixed in it**
+   (`upi://pay?pa=<UPI>&pn=Nagarjuna Premier League&am=<exact amount>&cu=INR`),
+   plus "Pay exactly ₹<amount>", a copy button for the UPI ID and an
+   "Open UPI app" link — scanning opens a UPI app with the amount
+   pre-filled, so the player does not type an amount and cannot pay more
+   or less by mistake. The player cannot edit the amount anywhere; the
+   stored amount is a snapshot of the admin-set fee. After paying, the
+   applicant enters the **12-digit UTR** (exactly 12 numbers; other
+   lengths/letters and duplicate UTRs are rejected) and ticks
+   "I have paid ₹<amount>". Registration is rejected without a valid UTR
+   and confirmation, and the confirmation mail (amount + UTR copy) is
+   sent only after payment is submitted. There is no online payment
+   gateway: this is UPI QR payment + UTR verification, so no gateway
+   account or credentials are needed. A gateway such as Razorpay can be
+   added later with a college account.
+3. **Admin verifies each payment after it is received** in
+   **Admin → Registered Players**: the player stays
+   "Paid - waiting admin verification" until then. Every registration
+   shows fee status, exact amount, 12-digit UTR and paid time, with
+   total / verified / pending / rejected counts. **A static UPI QR
+   cannot auto-confirm that money was received** — check the college UPI
+   account for that UTR and exact amount first, then click **Verify**
+   (sends the Payment Verified mail, player enters the pool) or
+   **Reject** (sends the not-verified mail). Nothing is auto-verified.
    The admin cannot mark a player paid without the applicant paying during
    registration. **Only fee-verified players enter the Players Pool and the
    auction room pool**; pending and rejected players do not. The home
@@ -153,10 +167,12 @@ Never share the real passwords in chat or commit them to GitHub.
 - **Registration fee + college UPI ID:** Admin Dashboard → Registration Fee.
   Set the ₹ amount, college UPI ID and payment instructions before
   registrations open. Blank fee shows "amount to be confirmed by admin" and
-  registrations stay fee-pending. Applicants pay by UPI while registering
-  and enter their transaction/reference ID (UTR); admin verifies or rejects
-  each payment in Admin → Registered Players. Only verified players enter
-  the pool.
+  registrations stay fee-pending. With fee + UPI ID set, Step 2 shows the
+  exact-amount UPI QR scanner; applicants scan, pay that fixed amount and
+  enter their 12-digit UTR. Admin verifies or rejects each payment in
+  Admin → Registered Players only after checking the money received in the
+  college UPI account (the QR cannot auto-confirm receipt). Only verified
+  players enter the pool.
 - **Rules:** set at room creation, or edit later on the live screen
   (Admin controls → Edit rules text).
 - **Purse:** set per room at creation (points; form default 10000, editable).

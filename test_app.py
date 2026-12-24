@@ -118,6 +118,9 @@ check("auctions page 200 for guest", c.get("/auctions").status_code == 200)
 r = c.get("/register-player")
 check("register page shows fee amount to be confirmed",
       b"amount to be confirmed" in r.data)
+check("no UPI QR scanner when fee/UPI not set",
+      b"upi-qr" not in r.data and b"upi://pay" not in r.data
+      and b"Scan with any UPI app" not in r.data)
 check("register unique design: campus banner, player card, steps, photo upload",
       b"register-banner" in r.data and b"player-card" in r.data
       and b"register-steps" in r.data and b"Join the Auction" in r.data
@@ -472,25 +475,77 @@ guest = auction.app.test_client()
 r = guest.get("/register-player")
 check("guest register page shows fee, UPI ID and transaction field",
       "₹200".encode() in r.data and b"testcollege@okbank" in r.data
-      and b"transaction / reference ID (UTR)" in r.data
+      and b"12-digit UTR" in r.data
       and b"I have paid" in r.data)
+check("UPI QR scanner: exact admin amount fixed in payload, scan + copy UI",
+      b"Pay exactly" in r.data and b"Scan with any UPI app" in r.data
+      and b"cannot pay more or less" in r.data
+      and b'data:image/svg+xml' in r.data
+      and b"upi://pay?pa=testcollege%40okbank" in r.data
+      and b"am=200.00" in r.data and b"cu=INR" in r.data
+      and b"pn=Nagarjuna%20Premier%20League" in r.data
+      and b'id="copyUpiId"' in r.data
+      and b"Open UPI app to pay" in r.data
+      and b'inputmode="numeric"' in r.data
+      and b'pattern="[0-9]{12}"' in r.data and b'maxlength="12"' in r.data
+      and b"Admin will verify after your payment is" in r.data)
+check("UPI QR helpers: payload exact, no QR when fee/UPI unset",
+      auction.upi_payment_uri(200, "testcollege@okbank").startswith(
+          "upi://pay?pa=testcollege%40okbank")
+      and "am=200.00" in auction.upi_payment_uri(200, "testcollege@okbank")
+      and auction.upi_payment_uri(0, "testcollege@okbank") == ""
+      and auction.upi_payment_uri(200, "") == ""
+      and auction.upi_qr_data_uri(200, "testcollege@okbank").startswith(
+          "data:image/svg+xml")
+      and auction.upi_qr_data_uri(0, "") == "")
+check("UTR fixed format: exactly 12 digits only",
+      auction.valid_utr("123456789012")
+      and auction.valid_utr(" 1234 5678 9012 ")
+      and not auction.valid_utr("12345678901")
+      and not auction.valid_utr("1234567890123")
+      and not auction.valid_utr("UTR123456789")
+      and not auction.valid_utr(""))
 r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
           "role": "Bowler"})
 check("registration without payment is rejected",
       b"not complete without payment" in r.data
       and b"Total registered: 4" not in c.get("/admin/registered-players").data)
+for _bad_utr in ("12345678901", "1234567890123", "UTR123456789", "12345abc9012"):
+    r = post(guest, "/register-player",
+             {"name": "Test Four", "usn": "1NC24CS004",
+              "gmail": "test4@gmail.com", "role": "Bowler",
+              "fee_txn_ref": _bad_utr, "fee_confirmed": "yes"})
+    check(f"UTR not exactly 12 digits rejected ({_bad_utr})",
+          b"exactly 12 numbers" in r.data)
 r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
-          "role": "Bowler", "fee_txn_ref": "UTR123456789", "fee_confirmed": "yes"})
+          "role": "Bowler", "fee_txn_ref": "1234 5678 9012",
+          "fee_confirmed": "yes"})
 check("applicant pays during registration -> pending verification",
-      b"pending admin verification" in r.data)
+      b"Paid - waiting admin verification" in r.data
+      and b"verify after your payment is received" in r.data)
+with auction.app.app_context():
+    _snap = auction.get_db().execute(
+        "SELECT fee_amount_snapshot, fee_txn_ref, fee_status FROM players"
+        " WHERE usn='1NC24CS004'").fetchone()
+check("amount snapshot fixed to admin fee, UTR stored cleaned 12-digit",
+      _snap["fee_amount_snapshot"] == 200
+      and _snap["fee_txn_ref"] == "123456789012"
+      and _snap["fee_status"] == "paid_pending_verification")
+r = post(guest, "/register-player",
+         {"name": "Test Dup", "usn": "1NC24CS099", "gmail": "dup@gmail.com",
+          "role": "Bowler", "fee_txn_ref": "123456789012",
+          "fee_confirmed": "yes"})
+check("duplicate UTR rejected", b"This UTR is already used" in r.data)
 r = c.get("/admin/registered-players")
 check("admin sees who paid: status, amount, UTR and paid time",
       b"Paid - waiting verification" in r.data
       and b"Paid waiting verification" in r.data
-      and b"UTR123456789" in r.data and "₹200".encode() in r.data
-      and b"Paid at:" in r.data)
+      and b"123456789012" in r.data and "₹200".encode() in r.data
+      and b"Paid at:" in r.data
+      and b"Verify only after checking the money is received" in r.data
+      and b"cannot auto-confirm receipt" in r.data)
 r = c.get("/admin/registered-players?fee=paid")
 check("admin filter shows only paid-waiting players",
       b"Test Four" in r.data and b"Test One" not in r.data)
@@ -509,7 +564,7 @@ check("home count includes newly verified player",
       b"<b>4</b><span>REGISTERED PLAYERS</span>" in r.data)
 post(guest, "/register-player",
      {"name": "Test Five", "usn": "1NC24CS005", "gmail": "test5@gmail.com",
-      "role": "Batsman", "fee_txn_ref": "UTR987654321", "fee_confirmed": "yes"})
+      "role": "Batsman", "fee_txn_ref": "987654321098", "fee_confirmed": "yes"})
 r = post(c, "/admin/players/5/fee/reject")
 check("admin rejects a fee payment", b"Fee payment rejected" in r.data
       and b"Rejected" in r.data)
@@ -622,7 +677,7 @@ auction.send_registration_confirmation = lambda player: _sent.append(player) or 
 mail_guest = auction.app.test_client()
 r = post(mail_guest, "/register-player",
          {"name": "Mail Test", "usn": "1NC24CS006", "gmail": "mailtest@gmail.com",
-          "role": "All-rounder", "fee_txn_ref": "UTR555000111",
+          "role": "All-rounder", "fee_txn_ref": "555000111000",
           "fee_confirmed": "yes"})
 check("registration sends confirmation email to player Gmail",
       len(_sent) == 1 and _sent[0]["gmail"] == "mailtest@gmail.com"
@@ -634,7 +689,7 @@ check("confirmation email content: subject, name, USN, role, fee status",
       "Registration Successful" in _subject and "Payment Copy" in _subject and "NPL" in _subject
       and "Mail Test" in _text and "1NC24CS006" in _text
       and "All-rounder" in _html and "waiting for admin verification" in _text
-      and "\u20b9200" in _text and "UTR555000111" in _text
+      and "\u20b9200" in _text and "555000111000" in _text
       and "payment copy" in _text.lower())
 
 def _boom(player):
@@ -642,7 +697,7 @@ def _boom(player):
 auction.send_registration_confirmation = _boom
 r = post(mail_guest, "/register-player",
          {"name": "Mail Fail", "usn": "1NC24CS007", "gmail": "mailfail@gmail.com",
-          "role": "Bowler", "fee_txn_ref": "UTR555000222",
+          "role": "Bowler", "fee_txn_ref": "555000222000",
           "fee_confirmed": "yes"})
 check("email failure does not break registration, no false sent claim",
       b"Registration saved" in r.data
@@ -658,7 +713,7 @@ check("no email config: sender skips gracefully (False, no crash)",
            "fee_status": "pending"}) is False)
 r = post(mail_guest, "/register-player",
          {"name": "No Config", "usn": "1NC24CS008", "gmail": "noconfig@gmail.com",
-          "role": "Batsman", "fee_txn_ref": "UTR555000333",
+          "role": "Batsman", "fee_txn_ref": "555000333000",
           "fee_confirmed": "yes"})
 check("no email config: registration still succeeds, no false sent claim",
       b"Registration saved" in r.data
@@ -701,7 +756,7 @@ check("players page shows sold team and amount on card/detail",
 check("players page hides Gmail/UTR from departments",
       b"mailtest@gmail.com" not in r.data
       and b"soldstar@gmail.com" not in r.data
-      and b"UTR555000111" not in r.data and b"data-gmail" not in r.data)
+      and b"555000111000" not in r.data and b"data-gmail" not in r.data)
 r = b.get("/all-players")
 check("players page hides Gmail from departments, Players in More",
       b"Mail Test" in r.data and b"mailtest@gmail.com" not in r.data
@@ -759,7 +814,7 @@ check("dashboard shows new current global base price 250",
 r = post(_guest_bp, "/register-player",
          {"name": "Base Price New", "usn": "1NC24CS011",
           "gmail": "basepricenew@gmail.com", "role": "Bowler",
-          "fee_txn_ref": "UTR555000444", "fee_confirmed": "yes"})
+          "fee_txn_ref": "555000444000", "fee_confirmed": "yes"})
 _prices, _ = _base_prices()
 check("new registration gets current global base price",
       b"Registration saved" in r.data and _prices["1NC24CS011"] == 250)
@@ -949,7 +1004,7 @@ try:
     r = post(_cg, "/register-player",
              {"name": "Cloud Test", "usn": "1NC24CS777",
               "gmail": "cloudtest@gmail.com", "role": "Bowler",
-              "fee_txn_ref": "UTR777000111", "fee_confirmed": "yes",
+              "fee_txn_ref": "777000111000", "fee_confirmed": "yes",
               "photo": (io.BytesIO(PNG), "cloud.png")},
              content_type="multipart/form-data")
     check("cloudinary: registration with photo succeeds via Cloudinary",
@@ -1026,7 +1081,7 @@ _rg = auction.app.test_client()
 r = post(_rg, "/register-player",
          {"name": "Delete Me Again", "usn": "1NC24CS900",
           "gmail": "deleteme2@gmail.com", "role": "Bowler",
-          "fee_txn_ref": "UTR900000111", "fee_confirmed": "yes"})
+          "fee_txn_ref": "900000111000", "fee_confirmed": "yes"})
 check("same USN can register again fresh after database delete",
       b"Registration saved" in r.data
       and b"Delete Me Again" in _da.get("/admin/registered-players").data)
@@ -1062,7 +1117,7 @@ try:
     r = post(_mg, "/register-player",
              {"name": "Pay Copy", "usn": "1NC24CS901",
               "gmail": "paycopy@gmail.com", "role": "Batsman",
-              "fee_txn_ref": "UTR901000111", "fee_confirmed": "yes"})
+              "fee_txn_ref": "901000111000", "fee_confirmed": "yes"})
     _mail = _brevo_calls[-1] if _brevo_calls else {}
     check("after payment: Brevo registration mail with amount+UTR copy",
           len(_brevo_calls) == 1
@@ -1072,7 +1127,7 @@ try:
           and "Pay Copy" in _mail["textContent"]
           and "1NC24CS901" in _mail["textContent"]
           and "₹200" in _mail["textContent"]
-          and "UTR901000111" in _mail["textContent"]
+          and "901000111000" in _mail["textContent"]
           and "waiting for admin verification" in _mail["textContent"]
           and "not verified yet" in _mail["textContent"]
           and b"registration and payment-copy email has been sent" in r.data)
@@ -1097,14 +1152,14 @@ try:
           and _mail["to"][0]["email"] == "paycopy@gmail.com"
           and "Payment Verified" in _mail["subject"]
           and "₹200" in _mail["textContent"]
-          and "UTR901000111" in _mail["textContent"]
+          and "901000111000" in _mail["textContent"]
           and "Players Pool" in _mail["textContent"]
           and b"payment-status email has been sent" in r.data)
 
     r = post(_mg, "/register-player",
              {"name": "Reject Me", "usn": "1NC24CS903",
               "gmail": "rejectme@gmail.com", "role": "Bowler",
-              "fee_txn_ref": "UTR903000111", "fee_confirmed": "yes"})
+              "fee_txn_ref": "903000111000", "fee_confirmed": "yes"})
     _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
     _rej_id = _edb.execute(
         "SELECT id FROM players WHERE usn='1NC24CS903'").fetchone()[0]
@@ -1114,7 +1169,7 @@ try:
     check("admin reject: payment not verified mail with next step",
           _mail["to"][0]["email"] == "rejectme@gmail.com"
           and "Payment Not Verified" in _mail["subject"]
-          and "UTR903000111" in _mail["textContent"]
+          and "903000111000" in _mail["textContent"]
           and "contact the admin" in _mail["textContent"]
           and "Do not pay again" in _mail["textContent"])
 

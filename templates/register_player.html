@@ -127,33 +127,55 @@
             </div>
             {% if fee_amount_value > 0 %}
             <p class="fee-notice"><strong>Entry fee is mandatory — you must pay it yourself while registering.</strong>
-              Pay by UPI, then enter the transaction / reference ID (UTR) below.
+              Scan the QR scanner below (exact amount fixed), pay, then enter
+              the 12-digit UTR from your UPI app.
               Registration is not complete without payment.</p>
             <section class="payment-box" aria-label="Entry fee payment">
-              <h3>Pay entry fee: {{ fee_amount }} <span class="required-mark">*</span></h3>
-              {% if fee_upi_id %}
-              <p>Pay <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
-              <p class="upi-id">{{ fee_upi_id }}</p>
+              <h3>Pay exactly {{ fee_amount }} <span class="required-mark">*</span></h3>
+              {% if fee_upi_qr %}
+              <div class="upi-qr-box">
+                <p class="upi-qr-amount">Pay exactly <strong>{{ fee_amount }}</strong></p>
+                <img class="upi-qr" src="{{ fee_upi_qr }}" width="220" height="220"
+                     alt="UPI QR code to pay exactly {{ fee_amount }} to {{ fee_upi_id }}"
+                     data-upi-payment-uri="{{ fee_upi_uri }}">
+                <p class="upi-qr-scan">Scan with any UPI app — the amount
+                  <strong>{{ fee_amount }}</strong> is fixed in the QR code,
+                  so you cannot pay more or less by mistake.</p>
+                <a class="btn btn-primary upi-open-app" href="{{ fee_upi_uri }}">Open UPI app to pay {{ fee_amount }}</a>
+                <p class="muted">College UPI ID:</p>
+                <p class="upi-id"><span id="collegeUpiId">{{ fee_upi_id }}</span>
+                  <button class="btn btn-small upi-copy" type="button" id="copyUpiId">Copy</button></p>
+              </div>
+              {% elif fee_upi_id %}
+              <p>Pay exactly <strong>{{ fee_amount }}</strong> by UPI to the college UPI ID:</p>
+              <p class="upi-id"><span id="collegeUpiId">{{ fee_upi_id }}</span>
+                <button class="btn btn-small upi-copy" type="button" id="copyUpiId">Copy</button></p>
               {% else %}
-              <p>Pay <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
+              <p>Pay exactly <strong>{{ fee_amount }}</strong> by UPI as instructed by the admin.</p>
               {% endif %}
               {% if fee_instructions %}<p class="muted">{{ fee_instructions }}</p>{% endif %}
-              <label for="fee_txn_ref">Payment transaction / reference ID (UTR) <span class="required-mark">*</span></label>
+              <label for="fee_txn_ref">12-digit UTR (transaction / reference ID) <span class="required-mark">*</span></label>
               <div class="field-wrap">
                 <span class="field-icon" aria-hidden="true">&#129534;</span>
                 <input id="fee_txn_ref" name="fee_txn_ref" required
                        value="{{ form.get('fee_txn_ref','') }}" aria-required="true"
-                       placeholder="Enter UTR / transaction reference ID" autocomplete="off">
+                       inputmode="numeric" pattern="[0-9]{12}" maxlength="12"
+                       title="Enter the 12-digit UTR from your UPI payment"
+                       placeholder="Enter 12-digit UTR" autocomplete="off">
               </div>
+              <p class="muted">After paying, enter the <strong>12-digit UTR</strong>
+                shown in your UPI app. Admin will verify after your payment is
+                received in the college UPI account.</p>
               <label class="check-row" for="fee_confirmed">
                 <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
                        {% if form.get('fee_confirmed') %}checked{% endif %}>
                 <span>I have paid the entry fee {{ fee_amount }} <span class="required-mark">*</span></span>
               </label>
-              <p class="muted"><strong>Required:</strong> enter the UTR and tick
+              <p class="muted"><strong>Required:</strong> enter the 12-digit UTR and tick
                 "I have paid" — registration will not submit without entry fee payment.
-                After you submit, the admin verifies your payment.
-                You enter the auction pool only after verification.</p>
+                Your status will be <strong>Paid - waiting admin verification</strong>:
+                admin will verify after your payment is received in the college
+                UPI account. You enter the auction pool only after verification.</p>
             </section>
             {% else %}
             <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
@@ -189,6 +211,34 @@
   <a href="mailto:info@ncet.co.in">info@ncet.co.in</a> · Nagarjuna Premier League</footer>
 <script>
 (function () {
+  var copyBtn = document.getElementById('copyUpiId');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var el = document.getElementById('collegeUpiId');
+      var text = el ? el.textContent.trim() : '';
+      function done() {
+        copyBtn.textContent = 'Copied';
+        setTimeout(function () { copyBtn.textContent = 'Copy'; }, 2000);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(done);
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (err) {}
+        document.body.removeChild(ta);
+        done();
+      }
+    });
+  }
+  var utrInput = document.getElementById('fee_txn_ref');
+  if (utrInput) {
+    utrInput.addEventListener('input', function () {
+      utrInput.value = utrInput.value.replace(/\D/g, '').slice(0, 12);
+    });
+  }
   var form = document.getElementById('registerForm');
   var input = document.getElementById('photo');
   var uploadBox = document.getElementById('photoUploadBox');

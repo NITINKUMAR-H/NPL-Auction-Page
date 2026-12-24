@@ -212,6 +212,13 @@ tbody tr:hover{background:#fff7ed}
 .payment-box{border:2px solid var(--orange);border-top:4px solid var(--orange);border-radius:var(--radius);background:#fff7ed;padding:16px;margin:18px 0 6px}
 .payment-box h2{margin:0 0 8px;font-size:1.15rem}
 .payment-box .upi-id{font-size:1.15rem;font-weight:800;color:var(--navy);background:#fff;border:1px dashed var(--orange);border-radius:8px;padding:10px 12px;word-break:break-all;text-align:center}
+.upi-qr-box{text-align:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 14px;margin:12px 0}
+.upi-qr-amount{font-size:1.35rem;color:var(--navy);margin:0 0 10px}
+.upi-qr-amount strong{color:var(--orange-hover)}
+.upi-qr{width:min(220px,72vw);height:auto;aspect-ratio:1;background:#fff;border:6px solid #fff;border-radius:10px;box-shadow:0 4px 18px rgba(14,36,85,.16)}
+.upi-qr-scan{max-width:34rem;margin:12px auto;color:var(--navy)}
+.upi-open-app{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin:4px auto 10px;text-decoration:none}
+.upi-copy{min-height:44px;margin-left:8px;vertical-align:middle}
 .check-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:14px;cursor:pointer}
 .check-row input{width:20px;height:20px;flex:none}
 .fee-actions{display:flex;gap:6px;flex-wrap:wrap}
