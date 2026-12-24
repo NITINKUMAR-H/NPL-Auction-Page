@@ -51,14 +51,30 @@ These are default logins only. Passwords are stored hashed, never in plain text.
 One separate login credential per branch/department for bidding.
 No shared login across branches, no individual student login for bidding.
 
-**Change passwords** before the first real run by setting environment
-variables (they are used when accounts are first seeded — delete
-`instance/college_auction.db` to re-seed with new values):
+**Logins live permanently in the database.** On first start the admin and
+all 11 branch logins are seeded into the `users` table (Neon PostgreSQL in
+production, SQLite locally) with securely hashed passwords — never plain
+text — plus role, branch name, an active flag and timestamps. After that
+first seed the database is authoritative: restarts, redeploys, schema
+migrations and Delete All Players never delete, overwrite or reset a login
+row, and changing `ADMIN_PASSWORD` / `BRANCH_PASSWORD` in the environment
+later does **not** change or invalidate the stored logins. A login row that
+is missing entirely is re-seeded automatically on the next start.
+
+**Set the first passwords** before the first real run by setting environment
+variables (used only when a login is first seeded):
 
 ```bash
 ADMIN_PASSWORD="your-strong-password" BRANCH_PASSWORD="another-strong-password" \
 SECRET_KEY="a-long-random-secret" python app.py
 ```
+
+**Forgot a password / need to reset one login?** In the Neon console SQL
+editor (or the local SQLite file), delete just that login's row, make sure
+`ADMIN_PASSWORD` / `BRANCH_PASSWORD` in Render holds the new password you
+want, then restart/redeploy the service — the missing login is re-seeded
+from the environment on startup and every other login stays untouched.
+Never share the real passwords in chat or commit them to GitHub.
 
 ## How an auction works
 
@@ -243,8 +259,9 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 
 1. Open the live link → **Login** as `admin` with the `ADMIN_PASSWORD` you set
    (if you did not set one, the default is `admin` / `admin123` and branches
-   use `branch123` — **change these before real use** by setting the env vars
-   above and redeploying with a fresh database).
+   use `branch123`). Logins are seeded into the database once and then stay
+   as stored — changing the env vars later does not change them; use the
+   reset procedure under "Default logins" above if a password must change.
 2. **Admin Dashboard → Registration Fee:** set the entry fee amount, college
    UPI ID and payment instructions before registrations open.
 3. Set the official auction **rules** text when creating the room.

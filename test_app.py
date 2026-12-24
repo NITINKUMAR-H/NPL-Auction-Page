@@ -1178,4 +1178,131 @@ try:
 finally:
     auction.send_registration_confirmation = _real_sender2
 
+# --- Permanent database logins: admin + every branch, never invalid ---
+import sqlite3 as _sq3
+
+
+def _users_snapshot():
+    _db = _sq3.connect(os.environ["DATABASE_PATH"])
+    _db.row_factory = _sq3.Row
+    rows = [dict(r) for r in _db.execute(
+        "SELECT username,password_hash,role,branch_name,display_name,"
+        "is_active,created_at,updated_at FROM users ORDER BY username")]
+    _db.close()
+    return rows
+
+
+_expected_logins = ["admin"] + [d[0] for d in auction.DEPARTMENTS]
+_users = _users_snapshot()
+check("all 12 admin/branch logins stored in database, hashed + active",
+      [u["username"] for u in _users] == sorted(_expected_logins)
+      and len(_users) == 12
+      and all(u["is_active"] == 1 and u["created_at"] and u["updated_at"]
+              for u in _users)
+      and all(u["password_hash"] not in ("admin123", "branch123")
+              and ":" in u["password_hash"] and "$" in u["password_hash"]
+              for u in _users)
+      and {u["username"]: u["role"] for u in _users}["admin"] == "admin"
+      and all(u["role"] == "branch" and u["branch_name"]
+              for u in _users if u["username"] != "admin"))
+
+_all_login_ok = True
+for _uname in _expected_logins:
+    _lc = auction.app.test_client()
+    _lr = login(_lc, _uname,
+                "admin123" if _uname == "admin" else "branch123")
+    _all_login_ok = _all_login_ok and _lr.status_code == 200 \
+        and b"Wrong username or password" not in _lr.data
+check("admin + every branch login works from database", _all_login_ok)
+
+_wrong = auction.app.test_client()
+check("wrong admin/branch passwords rejected",
+      b"Wrong username or password" in
+      login(_wrong, "admin", "not-the-password").data
+      and b"Wrong username or password" in
+      login(_wrong, "cse", "not-the-password").data)
+
+_hashes_before = {u["username"]: u["password_hash"]
+                  for u in _users_snapshot()}
+auction.init_db()
+auction.init_db()
+check("re-init/redeploy never resets stored login hashes",
+      {u["username"]: u["password_hash"] for u in _users_snapshot()}
+      == _hashes_before)
+
+# Inactive login is blocked, and its live session stops working.
+_ic = auction.app.test_client()
+login(_ic, "ise", "branch123")
+_idb = _sq3.connect(os.environ["DATABASE_PATH"])
+_idb.execute("UPDATE users SET is_active=0 WHERE username='ise'")
+_idb.commit()
+_idb.close()
+_inactive_session = _ic.get("/my-squad")
+_ic2 = auction.app.test_client()
+_inactive_login = login(_ic2, "ise", "branch123")
+_idb = _sq3.connect(os.environ["DATABASE_PATH"])
+_idb.execute("UPDATE users SET is_active=1 WHERE username='ise'")
+_idb.commit()
+_idb.close()
+check("inactive login blocked + session invalid, works when reactivated",
+      _inactive_session.status_code == 302
+      and b"Wrong username or password" in _inactive_login.data
+      and b"Wrong username or password" not in
+      login(auction.app.test_client(), "ise", "branch123").data)
+
+# Delete All Players must never touch the logins table.
+_da = auction.app.test_client()
+login(_da, "admin", "admin123")
+post(_da, "/admin/players/delete-all", {"confirm_delete": "1"})
+check("delete all players never touches database logins",
+      {u["username"]: u["password_hash"] for u in _users_snapshot()}
+      == _hashes_before
+      and b"Admin Dashboard" in
+      login(auction.app.test_client(), "admin", "admin123").data
+      and b"Wrong username or password" not in
+      login(auction.app.test_client(), "ece", "branch123").data)
+
+# Env password change after seeding must not invalidate existing logins.
+os.environ["ADMIN_PASSWORD"] = "changed-admin-env-pass"
+os.environ["BRANCH_PASSWORD"] = "changed-branch-env-pass"
+try:
+    auction.init_db()
+    check("env password change does not invalidate database logins",
+          {u["username"]: u["password_hash"] for u in _users_snapshot()}
+          == _hashes_before
+          and b"Admin Dashboard" in
+          login(auction.app.test_client(), "admin", "admin123").data
+          and b"Wrong username or password" not in
+          login(auction.app.test_client(), "cse", "branch123").data
+          and b"Wrong username or password" in
+          login(auction.app.test_client(), "admin",
+                "changed-admin-env-pass").data)
+
+    # A missing login row is re-seeded on next init (from current env);
+    # every other login stays exactly as stored.
+    _mdb = _sq3.connect(os.environ["DATABASE_PATH"])
+    _mdb.execute("DELETE FROM users WHERE username='mba'")
+    _mdb.commit()
+    _mdb.close()
+    auction.init_db()
+    _after = {u["username"]: u for u in _users_snapshot()}
+    check("missing branch login re-seeded, others unchanged",
+          len(_after) == 12 and _after["mba"]["is_active"] == 1
+          and _after["mba"]["role"] == "branch"
+          and all(_after[u]["password_hash"] == h
+                  for u, h in _hashes_before.items() if u != "mba")
+          and b"Wrong username or password" not in
+          login(auction.app.test_client(), "mba",
+                "changed-branch-env-pass").data)
+finally:
+    os.environ.pop("ADMIN_PASSWORD", None)
+    os.environ.pop("BRANCH_PASSWORD", None)
+auction.init_db()
+check("database stays authoritative after env restored",
+      b"Wrong username or password" not in
+      login(auction.app.test_client(), "mba",
+            "changed-branch-env-pass").data
+      and b"Admin Dashboard" in
+      login(auction.app.test_client(), "admin", "admin123").data)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

@@ -269,7 +269,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('admin','branch')),
     branch_name TEXT NOT NULL DEFAULT '',
-    display_name TEXT NOT NULL DEFAULT ''
+    display_name TEXT NOT NULL DEFAULT '',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS players (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -331,6 +334,70 @@ CREATE TABLE IF NOT EXISTS bids (
 """
 
 
+def _password_hash_usable(value):
+    """True when a stored hash looks like a Werkzeug password hash."""
+    return bool(value) and ":" in str(value) and "$" in str(value)
+
+
+def seed_logins(db):
+    """Seed admin + branch logins into the database, permanently.
+
+    The database is authoritative after the first seed: existing login
+    rows are NEVER deleted, overwritten or password-reset here, so a
+    restart, redeploy or ADMIN_PASSWORD/BRANCH_PASSWORD env change can
+    never make a working login invalid. Only a MISSING login is inserted
+    (hashed from the env password, local default when env is unset), a
+    login whose stored hash is empty/corrupt is re-hashed from env as a
+    recovery, and display metadata (role/branch/display name) is repaired
+    without touching the password. is_active is preserved as stored.
+    """
+    admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
+    branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
+    expected = [("admin", "admin", "", "Admin", admin_pw)]
+    expected += [(username, "branch", short, full, branch_pw)
+                 for username, short, full in DEPARTMENTS]
+    for username, role, branch_name, display_name, password in expected:
+        row = db.execute(
+            "SELECT * FROM users WHERE LOWER(username)=?",
+            (username,)).fetchone()
+        if row is None:
+            db.execute(
+                "INSERT OR IGNORE INTO users"
+                "(username,password_hash,role,branch_name,display_name,"
+                "is_active,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,1,datetime('now'),datetime('now'))",
+                (username, generate_password_hash(password), role,
+                 branch_name, display_name))
+            continue
+        # Existing login: keep its password hash exactly as stored.
+        updates, params = [], []
+        if row["username"] != username:
+            updates.append("username=?")
+            params.append(username)
+        if row["role"] != role:
+            updates.append("role=?")
+            params.append(role)
+        if (row["branch_name"] or "") != branch_name:
+            updates.append("branch_name=?")
+            params.append(branch_name)
+        if (row["display_name"] or "") != display_name:
+            updates.append("display_name=?")
+            params.append(display_name)
+        if not _password_hash_usable(row["password_hash"]):
+            # Empty/corrupt hash can never log in; recover from env.
+            updates.append("password_hash=?")
+            params.append(generate_password_hash(password))
+        if row["is_active"] is None:
+            updates.append("is_active=1")
+        if not (row["created_at"] or ""):
+            updates.append("created_at=datetime('now')")
+        if updates:
+            updates.append("updated_at=datetime('now')")
+            db.execute(
+                f"UPDATE users SET {', '.join(updates)} WHERE id=?",
+                (*params, row["id"]))
+
+
 def init_db():
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
@@ -356,6 +423,29 @@ def init_db():
     for column, statement in migrations.items():
         if column not in player_columns:
             db.execute(statement)
+    # Login columns for databases created before permanent DB logins:
+    # added in place, existing login rows/hashes are preserved as-is.
+    if db.is_postgres:
+        user_columns = {row["column_name"] for row in db.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_name='users'")}
+    else:
+        user_columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+    user_migrations = {
+        "is_active": "ALTER TABLE users ADD COLUMN is_active"
+                     " INTEGER NOT NULL DEFAULT 1",
+        "created_at": "ALTER TABLE users ADD COLUMN created_at"
+                      " TEXT NOT NULL DEFAULT ''",
+        "updated_at": "ALTER TABLE users ADD COLUMN updated_at"
+                      " TEXT NOT NULL DEFAULT ''",
+    }
+    for column, statement in user_migrations.items():
+        if column not in user_columns:
+            db.execute(statement)
+    db.execute("UPDATE users SET created_at=datetime('now')"
+               " WHERE created_at=''")
+    db.execute("UPDATE users SET updated_at=datetime('now')"
+               " WHERE updated_at=''")
     if "fee_paid" in player_columns:
         # Players the admin had already marked paid under the old manual
         # toggle stay eligible; everyone else starts as pending.
@@ -368,19 +458,10 @@ def init_db():
     # updates the global base price, which then changes EVERY player).
     db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('player_base_price', ?)",
                (str(DEFAULT_BASE_PRICE),))
-    # Seed admin + one login per branch/department (default logins, see README).
-    admin_pw = os.environ.get("ADMIN_PASSWORD", "admin123")
-    branch_pw = os.environ.get("BRANCH_PASSWORD", "branch123")
-    if not db.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
-        db.execute(
-            "INSERT OR IGNORE INTO users(username,password_hash,role,display_name) VALUES(?,?,?,?)",
-            ("admin", generate_password_hash(admin_pw), "admin", "Admin"))
-    for username, short, full in DEPARTMENTS:
-        if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
-            db.execute(
-                "INSERT OR IGNORE INTO users(username,password_hash,role,branch_name,display_name)"
-                " VALUES(?,?,?,?,?)",
-                (username, generate_password_hash(branch_pw), "branch", short, full))
+    # Seed admin + one login per branch/department into the database.
+    # Existing rows are never reset (see seed_logins), so logins survive
+    # restarts, redeploys and env-password changes.
+    seed_logins(db)
     db.commit()
     db.close()
 
@@ -635,7 +716,9 @@ def current_user():
     uid = session.get("user_id")
     if not uid:
         return None
-    return get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    # Inactive/deleted logins lose their session immediately.
+    return get_db().execute(
+        "SELECT * FROM users WHERE id=? AND is_active=1", (uid,)).fetchone()
 
 
 def parse_fee_amount(value):
@@ -1258,13 +1341,27 @@ def register_player():
 
 
 # ---------------------------------------------------------------- auth
+# Dummy hash so unknown usernames take the same verify path as real ones.
+_DUMMY_PASSWORD_HASH = generate_password_hash(
+    "not-a-real-password", method="pbkdf2:sha256:1000")
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
-        user = get_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        if user and check_password_hash(user["password_hash"], password):
+        # Authentication is against the database login row only (hashed
+        # password, active flag) — never a hardcoded/env comparison.
+        user = get_db().execute(
+            "SELECT * FROM users WHERE LOWER(username)=?",
+            (username,)).fetchone()
+        stored_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
+        try:
+            password_ok = check_password_hash(stored_hash, password)
+        except (TypeError, ValueError):
+            password_ok = False
+        if user and user["is_active"] == 1 and password_ok:
             session.clear()
             session["user_id"] = user["id"]
             session["csrf_token"] = secrets.token_hex(16)
