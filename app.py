@@ -386,29 +386,15 @@ def init_db():
 
 
 
-# ------------------------------------------------- confirmation email
-def build_registration_email(player):
-    """Subject + plain text + simple navy/orange HTML for a new player."""
-    fee_label = {
-        "paid_pending_verification": "Paid - waiting for admin verification",
-        "verified": "Verified",
-        "rejected": "Rejected",
-    }.get(player.get("fee_status", "pending"),
-          "Pending - fee amount to be confirmed by admin")
-    subject = "Registration received - Nagarjuna Premier League"
-    text = (
-        f"Hello {player['name']},\n\n"
-        "Your registration for the Nagarjuna Premier League player auction "
-        "at Nagarjuna College of Engineering & Technology (NCET), "
-        "Devanahalli, Bengaluru has been received.\n\n"
-        f"Name: {player['name']}\nUSN: {player['usn']}\n"
-        f"Role: {player['role']}\nEntry fee status: {fee_label}\n\n"
-        "Next step: the admin will verify your entry fee payment. After "
-        "verification, you will enter the auction pool and departments "
-        "can bid for you in the live auction.\n\n"
-        "Nagarjuna Premier League - NCET\n")
+# ------------------------------------------------- player email (Brevo)
+def _email_html(heading, intro, rows, closing):
+    """Simple navy/orange HTML email shared by all player notifications."""
     e = html_lib.escape
-    html = (
+    table = "".join(
+        "<tr><td style='padding:6px 0;color:#64748b'>" + e(str(label)) +
+        "</td><td><b>" + e(str(value)) + "</b></td></tr>"
+        for label, value in rows if value not in (None, ""))
+    return (
         '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;'
         'border:1px solid #e2e8f0;border-top:6px solid #F6872A;'
         'border-radius:12px;overflow:hidden">'
@@ -418,31 +404,141 @@ def build_registration_email(player):
         '<div style="font-size:13px;opacity:.85">Nagarjuna College of '
         'Engineering &amp; Technology, Devanahalli, Bengaluru</div></div>'
         '<div style="padding:20px 24px;color:#1e293b">'
-        f"<p>Hello <b>{e(player['name'])}</b>,</p>"
-        "<p>Your registration for the player auction has been received.</p>"
-        '<table style="border-collapse:collapse;width:100%">'
-        f"<tr><td style='padding:6px 0;color:#64748b'>USN</td><td><b>{e(player['usn'])}</b></td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b'>Role</td><td><b>{e(player['role'])}</b></td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b'>Entry fee status</td><td><b>{e(fee_label)}</b></td></tr>"
-        "</table>"
-        "<p><b>Next step:</b> the admin will verify your entry fee payment. "
-        "After verification, you will enter the auction pool and departments "
-        "can bid for you in the live auction.</p>"
+        f"<h2 style='margin:0 0 12px;color:#0E2455'>{e(heading)}</h2>"
+        f"<p>{e(intro)}</p>"
+        f'<table style="border-collapse:collapse;width:100%">{table}</table>'
+        f"<p>{e(closing)}</p>"
         "</div></div>")
-    return subject, text, html
 
 
-def send_registration_confirmation(player):
-    """Email the player a registration confirmation. Never raises.
+def _player_rows(player, extra=()):
+    rows = [("Name", player.get("name", "")), ("USN", player.get("usn", "")),
+            ("Role", player.get("role", ""))]
+    return rows + list(extra)
 
-    Render blocks outbound SMTP, so production uses the Brevo HTTPS API
-    (BREVO_API_KEY + MAIL_FROM / BREVO_SENDER_EMAIL, a verified sender).
-    Local dev can use SMTP_* env vars instead. With no email config the
-    send is skipped (returns False) and registration still succeeds.
-    Returns True only when the email was actually sent.
+
+def build_registration_email(player):
+    """Registration + payment-copy email. Never claims verified early."""
+    status = player.get("fee_status", "pending")
+    amount = format_fee(player.get("fee_amount_snapshot"))
+    txn_ref = (player.get("fee_txn_ref") or "").strip()
+    registered_at = player.get("created_at") or player.get("fee_paid_at") or ""
+    if status == "paid_pending_verification":
+        subject = "NPL Player Registration Successful - Payment Copy"
+        heading = "Registration successful"
+        fee_label = "Paid - submitted, waiting for admin verification"
+        intro = (f"Hello {player['name']}, your registration for the "
+                 "Nagarjuna Premier League player auction is successful. "
+                 "This email is your payment copy / confirmation that your "
+                 "entry fee payment details were submitted.")
+        closing = ("Next step: the admin will verify your payment. This "
+                   "payment is not verified yet. After admin verification, "
+                   "you will enter the Players Pool and departments can bid "
+                   "for you. Keep this email and your UTR safe.")
+        rows = _player_rows(player, [
+            ("Registered on", registered_at),
+            ("Entry fee amount paid", amount or "To be confirmed by admin"),
+            ("Transaction / UTR ID", txn_ref),
+            ("Payment status", fee_label)])
+    elif status == "verified":
+        subject = "NPL Player Registration Successful - Payment Copy"
+        heading = "Registration successful"
+        intro = (f"Hello {player['name']}, your registration for the "
+                 "Nagarjuna Premier League player auction is successful "
+                 "and your entry fee payment is verified.")
+        closing = ("You are in the Players Pool. Departments can bid for "
+                   "you in the live auction.")
+        rows = _player_rows(player, [
+            ("Registered on", registered_at),
+            ("Entry fee amount paid", amount),
+            ("Transaction / UTR ID", txn_ref),
+            ("Payment status", "Verified")])
+    else:
+        subject = "NPL Player Registration Successful - Fee Pending"
+        heading = "Registration successful"
+        intro = (f"Hello {player['name']}, your registration for the "
+                 "Nagarjuna Premier League player auction is successful.")
+        closing = ("Next step: the entry fee amount is to be confirmed by "
+                   "the admin, so no payment is confirmed in this email. "
+                   "You will enter the Players Pool after fee payment and "
+                   "admin verification.")
+        rows = _player_rows(player, [
+            ("Registered on", registered_at),
+            ("Entry fee amount", "To be confirmed by admin"),
+            ("Payment status", "Pending - amount to be confirmed by admin")])
+    text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
+    return subject, text, _email_html(heading, intro, rows, closing)
+
+
+def build_fee_decision_email(player, action):
+    """Email after admin verifies or rejects the entry-fee payment."""
+    amount = format_fee(player.get("fee_amount_snapshot"))
+    txn_ref = (player.get("fee_txn_ref") or "").strip()
+    if action == "verify":
+        subject = "NPL Payment Verified - You Are in the Players Pool"
+        heading = "Payment verified"
+        intro = (f"Hello {player['name']}, the admin has verified your "
+                 "Nagarjuna Premier League entry fee payment.")
+        closing = ("You are now in the Players Pool. Departments can bid "
+                   "for you in the live auction. Keep this email as your "
+                   "payment confirmation copy.")
+        status = "Verified"
+    else:
+        subject = "NPL Payment Not Verified - Action Needed"
+        heading = "Payment not verified"
+        intro = (f"Hello {player['name']}, the admin could not verify your "
+                 "Nagarjuna Premier League entry fee payment, so it has "
+                 "been marked rejected.")
+        closing = ("Next step: please contact the admin / college with your "
+                   "UTR and payment screenshot so the amount and transaction "
+                   "ID can be checked. Do not pay again until the admin "
+                   "confirms what to do. You will enter the Players Pool "
+                   "only after payment verification.")
+        status = "Rejected - payment could not be verified"
+    rows = _player_rows(player, [
+        ("Entry fee amount", amount or "To be confirmed by admin"),
+        ("Transaction / UTR ID", txn_ref),
+        ("Payment status", status)])
+    text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
+    return subject, text, _email_html(heading, intro, rows, closing)
+
+
+def build_removal_email(player):
+    """Email telling a player the admin removed/deleted their registration."""
+    subject = "Removed from Nagarjuna Premier League"
+    heading = "You have been removed"
+    intro = (f"Hello {player['name']}, you have been removed from the "
+             "Nagarjuna Premier League player list by the admin.")
+    closing = ("Your registration has been deleted from the database. If "
+               "this was a mistake, please contact the admin / college "
+               "immediately with your name and USN.")
+    rows = _player_rows(player, [
+        ("Status", "Removed by admin"),
+        ("Registration", "Deleted from the database")])
+    text_rows = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    text = f"{intro}\n\n{text_rows}\n\n{closing}\n\nNagarjuna Premier League - NCET\n"
+    return subject, text, _email_html(heading, intro, rows, closing)
+
+
+def email_configured():
+    """True when Brevo (production) or SMTP (local) email is configured."""
+    sender = (os.environ.get("MAIL_FROM")
+              or os.environ.get("BREVO_SENDER_EMAIL", "")).strip()
+    return bool(sender and (os.environ.get("BREVO_API_KEY", "").strip()
+                            or os.environ.get("SMTP_HOST", "").strip()))
+
+
+def send_player_email(player, subject, text, html):
+    """Send one player email via Brevo HTTPS API (SMTP local fallback).
+
+    Render blocks outbound SMTP, so production uses Brevo
+    (BREVO_API_KEY + MAIL_FROM, a verified sender). Never raises.
+    Returns True only when the email was actually sent; False when email
+    is not configured or sending fails (logged).
     """
     try:
-        subject, text, html = build_registration_email(player)
         sender = (os.environ.get("MAIL_FROM")
                   or os.environ.get("BREVO_SENDER_EMAIL", "")).strip()
         sender_name = (os.environ.get("MAIL_FROM_NAME")
@@ -478,13 +574,60 @@ def send_registration_confirmation(player):
                                  os.environ.get("SMTP_PASSWORD", ""))
                 server.send_message(msg)
             return True
-        app.logger.info("Confirmation email skipped (no BREVO_API_KEY/"
-                        "MAIL_FROM or SMTP config) for %s", player["gmail"])
+        app.logger.info("Player email skipped (email not configured: no "
+                        "BREVO_API_KEY/MAIL_FROM or SMTP config) for %s",
+                        player.get("gmail", "?"))
         return False
-    except Exception:  # email must never break registration
-        app.logger.exception("Confirmation email failed for %s",
+    except Exception:  # email must never break registration/deletion
+        app.logger.exception("Player email failed for %s",
                              player.get("gmail", "?"))
         return False
+
+
+def _send_built_email(player, builder, *args):
+    try:
+        return bool(send_player_email(player, *builder(player, *args)))
+    except Exception:
+        app.logger.exception("Player email error for %s",
+                             player.get("gmail", "?"))
+        return False
+
+
+def send_registration_confirmation(player):
+    """Registration + payment-copy email, ONLY after payment submission.
+
+    Sent only when the player has paid in Step 2 (UTR + "I have paid",
+    status paid_pending_verification, or already verified). A registration
+    saved without payment / fee not configured / pending with no UTR gets
+    NO registered confirmation mail. Never raises; True only if sent.
+    """
+    if (player.get("fee_status") not in ("paid_pending_verification",
+                                         "verified")
+            or not (player.get("fee_txn_ref") or "").strip()):
+        app.logger.info("Registration confirmation email not sent for %s: "
+                        "payment not submitted yet",
+                        player.get("gmail", "?"))
+        return False
+    return _send_built_email(player, build_registration_email)
+
+
+def send_fee_decision_email(player, action):
+    """Payment verified/rejected email. Never raises; True only if sent."""
+    return _send_built_email(player, build_fee_decision_email, action)
+
+
+def send_removal_email(player):
+    """Admin-removal email. Never raises; True only if sent."""
+    return _send_built_email(player, build_removal_email)
+
+
+def _email_flash_suffix(sent, gmail, what="email"):
+    """Honest wording: claim sent only when it really was."""
+    if sent:
+        return f" A {what} has been sent to {gmail}."
+    if email_configured():
+        return f" The {what} could not be sent to {gmail}."
+    return f" Email is not configured yet, so no {what} was sent to {gmail}."
 
 
 # ---------------------------------------------------------------- helpers
@@ -1084,20 +1227,30 @@ def register_player():
                        "be confirmed by the admin, so your fee status is pending. "
                        "You will enter the auction pool after fee verification.")
         db.commit()
-        # Confirmation email to the Gmail the player gave. Failure or
+        # Registration + payment-copy email to the Gmail the player gave
+        # (name, USN, role, amount paid, UTR, payment status). Failure or
         # missing email config never breaks the saved registration, and
         # the message claims "email sent" only when it really was sent.
-        fee_status = ("paid_pending_verification"
-                      if fee["fee_amount_value"] > 0 else "pending")
-        try:
-            email_sent = send_registration_confirmation(
-                {"name": name, "usn": usn, "gmail": gmail, "role": role,
-                 "fee_status": fee_status})
-        except Exception:
-            app.logger.exception("Confirmation email error for %s", gmail)
-            email_sent = False
-        if email_sent:
-            message += f" A confirmation email has been sent to {gmail}."
+        saved = db.execute("SELECT * FROM players WHERE usn=?",
+                           (usn,)).fetchone()
+        player_email = dict(saved) if saved else {
+            "name": name, "usn": usn, "gmail": gmail, "role": role,
+            "fee_status": ("paid_pending_verification"
+                           if fee["fee_amount_value"] > 0 else "pending"),
+            "fee_amount_snapshot": fee["fee_amount_value"] or None,
+            "fee_txn_ref": txn_ref}
+        if fee["fee_amount_value"] > 0 and txn_ref and fee_confirmed:
+            # Confirmation mail only after payment is submitted in Step 2.
+            try:
+                email_sent = send_registration_confirmation(player_email)
+            except Exception:
+                app.logger.exception("Confirmation email error for %s", gmail)
+                email_sent = False
+            message += _email_flash_suffix(
+                email_sent, gmail, "registration and payment-copy email")
+        else:
+            message += (" Your confirmation email will be sent after you "
+                        "complete the entry fee payment.")
         flash(message, "success")
         return redirect(url_for("register_player"))
     return render_template("register_player.html", roles=ROLES, form={},
@@ -1396,8 +1549,15 @@ def admin_fee_decision(player_id, action):
     db.execute("UPDATE players SET fee_status=?, fee_paid=? WHERE id=?",
                (status, 1 if status == "verified" else 0, player_id))
     db.commit()
+    # Tell the player: verified = in the Players Pool; rejected = contact
+    # admin with UTR. Email failure never undoes the admin decision.
+    player_email = dict(player)
+    player_email["fee_status"] = status
+    email_sent = send_fee_decision_email(player_email, action)
     flash(f"Fee payment {'verified' if status == 'verified' else 'rejected'} "
-          f"for {player['name']}.", "success")
+          f"for {player['name']}."
+          + _email_flash_suffix(email_sent, player["gmail"],
+                                "payment-status email"), "success")
     return redirect(url_for("admin_registered_players"))
 
 
@@ -1517,9 +1677,13 @@ def admin_delete_player(player_id):
         flash(f"Cannot delete {player['name']} while auction '{blocking}' is "
               "live. Stop or finish that auction first, then delete.", "error")
         return redirect(url_for("admin_registered_players"))
+    player_email = dict(player)  # capture before deletion
     _delete_players(db, [player_id])
-    flash(f"Player {player['name']} deleted completely from the database.",
-          "success")
+    # After successful DB deletion, mail the player that they were removed.
+    email_sent = send_removal_email(player_email)
+    flash(f"Player {player['name']} deleted completely from the database."
+          + _email_flash_suffix(email_sent, player["gmail"],
+                                "removal email"), "success")
     return redirect(url_for("admin_registered_players"))
 
 
@@ -1540,14 +1704,33 @@ def admin_delete_all_players():
         flash(f"Cannot delete all players while auction '{blocking}' is live. "
               "Stop or finish that auction first, then delete.", "error")
         return redirect(url_for("admin_registered_players"))
-    player_ids = [row["id"] for row in
-                  db.execute("SELECT id FROM players ORDER BY id")]
+    players = [dict(row) for row in
+               db.execute("SELECT * FROM players ORDER BY id")]
+    player_ids = [p["id"] for p in players]
     if not player_ids:
         flash("There are no registered players to delete.", "success")
         return redirect(url_for("admin_registered_players"))
     deleted = _delete_players(db, player_ids)
+    # Mail every deleted player that they were removed. Failures are
+    # logged/counted and never fail the deletion itself.
+    sent = 0
+    for player_email in players:
+        if send_removal_email(player_email):
+            sent += 1
+        else:
+            app.logger.info("Removal email not sent to %s",
+                            player_email.get("gmail", "?"))
+    if sent == deleted:
+        mail_note = f" Removal emails sent to all {sent} players."
+    elif email_configured():
+        mail_note = (f" Removal emails sent to {sent} of {deleted} players; "
+                     "the rest could not be sent.")
+    else:
+        mail_note = (" Email is not configured yet, so no removal emails "
+                     "were sent.")
     flash(f"All {deleted} registered players deleted completely from the "
-          "database. Rooms, logins and fee settings are kept.", "success")
+          "database. Rooms, logins and fee settings are kept." + mail_note,
+          "success")
     return redirect(url_for("admin_registered_players"))
 
 

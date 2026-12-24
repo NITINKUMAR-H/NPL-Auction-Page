@@ -306,14 +306,33 @@ free those are already gone after a restart, so affected players must
 re-register (or admin deletes and they register again) to get a permanent
 photo.
 
-### Confirmation email (Brevo) — player gets a mail on registering
+### Player emails (Brevo) — registration payment copy, verification, removal
 
-When a player registers, the site emails a confirmation to the Gmail they
-gave (name, USN, role, entry fee status, next step). Render blocks
-outbound SMTP, so sending uses the **Brevo HTTPS API**. The code is ready;
-live sending starts only after these are set — until then registrations
-still succeed and the email is skipped (the site never claims an email
-was sent when it was not):
+The site emails the Gmail the player gave at registration:
+
+- **After payment only:** the registered confirmation mail is sent only
+  after the player submits payment in Step 2 (UTR + "I have paid"):
+  "NPL Player Registration Successful — Payment Copy" with name, USN,
+  role, registration date/time, entry fee amount paid, transaction/UTR
+  ID and payment status (*submitted, waiting for admin verification* —
+  never claimed verified before the admin verifies). A registration
+  saved without payment / fee not configured / pending with no UTR gets
+  **no** confirmation mail.
+- **Admin verifies the fee:** "NPL Payment Verified" mail with amount
+  and UTR — the player is now in the Players Pool.
+- **Admin rejects the fee:** "NPL Payment Not Verified" mail asking the
+  player to contact the admin/college with the UTR (and not pay again
+  until the admin confirms).
+- **Admin deletes a player** (single delete or Delete All Players):
+  "Removed from Nagarjuna Premier League" mail saying the registration
+  was deleted from the database, and to contact the admin/college if it
+  was a mistake.
+
+Render blocks outbound SMTP, so sending uses the **Brevo HTTPS API**.
+The code is ready; live sending starts only after these are set — until
+then registration/deletion still succeed, email is skipped, and the site
+says email is not configured (it never claims an email was sent when it
+was not):
 
 1. Create a free account at **brevo.com**.
 2. In Brevo, add and **verify a sender email** (Senders & IP / Senders —

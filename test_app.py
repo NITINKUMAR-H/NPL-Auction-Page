@@ -628,12 +628,14 @@ check("registration sends confirmation email to player Gmail",
       len(_sent) == 1 and _sent[0]["gmail"] == "mailtest@gmail.com"
       and _sent[0]["name"] == "Mail Test" and _sent[0]["usn"] == "1NC24CS006"
       and _sent[0]["role"] == "All-rounder"
-      and b"confirmation email has been sent to mailtest@gmail.com" in r.data)
+      and b"registration and payment-copy email has been sent to mailtest@gmail.com" in r.data)
 _subject, _text, _html = auction.build_registration_email(_sent[0])
 check("confirmation email content: subject, name, USN, role, fee status",
-      "Registration received" in _subject and "Nagarjuna Premier League" in _subject
+      "Registration Successful" in _subject and "Payment Copy" in _subject and "NPL" in _subject
       and "Mail Test" in _text and "1NC24CS006" in _text
-      and "All-rounder" in _html and "waiting for admin verification" in _text)
+      and "All-rounder" in _html and "waiting for admin verification" in _text
+      and "\u20b9200" in _text and "UTR555000111" in _text
+      and "payment copy" in _text.lower())
 
 def _boom(player):
     raise RuntimeError("mail down")
@@ -644,7 +646,7 @@ r = post(mail_guest, "/register-player",
           "fee_confirmed": "yes"})
 check("email failure does not break registration, no false sent claim",
       b"Registration saved" in r.data
-      and b"confirmation email has been sent" not in r.data
+      and b"email has been sent" not in r.data
       and b"Mail Fail" in c.get("/admin/registered-players").data)
 auction.send_registration_confirmation = _real_sender
 for _k in ("BREVO_API_KEY", "MAIL_FROM", "BREVO_SENDER_EMAIL", "SMTP_HOST"):
@@ -660,7 +662,7 @@ r = post(mail_guest, "/register-player",
           "fee_confirmed": "yes"})
 check("no email config: registration still succeeds, no false sent claim",
       b"Registration saved" in r.data
-      and b"confirmation email has been sent" not in r.data)
+      and b"email has been sent" not in r.data)
 
 # Players page: registered-player cards, click-for-details, Gmail privacy
 import sqlite3 as _sqlite3
@@ -1028,5 +1030,152 @@ r = post(_rg, "/register-player",
 check("same USN can register again fresh after database delete",
       b"Registration saved" in r.data
       and b"Delete Me Again" in _da.get("/admin/registered-players").data)
+
+
+# Player emails via Brevo HTTPS API (mocked HTTP; no real email sent):
+# registration payment copy only after payment, verify/reject, removal.
+import json as _json
+_brevo_calls = []
+
+
+class _FakeResp:
+    status = 201
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _fake_urlopen(req, timeout=None):
+    _brevo_calls.append(_json.loads(req.data.decode()))
+    return _FakeResp()
+
+
+_real_urlopen = auction.urllib.request.urlopen
+auction.urllib.request.urlopen = _fake_urlopen
+os.environ["BREVO_API_KEY"] = "test-key-not-real"
+os.environ["MAIL_FROM"] = "npl-test@example.com"
+try:
+    _mg = auction.app.test_client()
+    r = post(_mg, "/register-player",
+             {"name": "Pay Copy", "usn": "1NC24CS901",
+              "gmail": "paycopy@gmail.com", "role": "Batsman",
+              "fee_txn_ref": "UTR901000111", "fee_confirmed": "yes"})
+    _mail = _brevo_calls[-1] if _brevo_calls else {}
+    check("after payment: Brevo registration mail with amount+UTR copy",
+          len(_brevo_calls) == 1
+          and _mail["to"][0]["email"] == "paycopy@gmail.com"
+          and "Registration Successful" in _mail["subject"]
+          and "Payment Copy" in _mail["subject"]
+          and "Pay Copy" in _mail["textContent"]
+          and "1NC24CS901" in _mail["textContent"]
+          and "₹200" in _mail["textContent"]
+          and "UTR901000111" in _mail["textContent"]
+          and "waiting for admin verification" in _mail["textContent"]
+          and "not verified yet" in _mail["textContent"]
+          and b"registration and payment-copy email has been sent" in r.data)
+
+    check("no payment submitted: no registered confirmation mail",
+          auction.send_registration_confirmation(
+              {"name": "No Pay", "usn": "1NC24CS902",
+               "gmail": "nopay@gmail.com", "role": "Bowler",
+               "fee_status": "pending", "fee_txn_ref": ""}) is False
+          and len(_brevo_calls) == 1)
+
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _pay_id = _edb.execute(
+        "SELECT id FROM players WHERE usn='1NC24CS901'").fetchone()[0]
+    _edb.close()
+    _ma = auction.app.test_client()
+    login(_ma, "admin", "admin123")
+    r = post(_ma, f"/admin/players/{_pay_id}/fee/verify", {})
+    _mail = _brevo_calls[-1]
+    check("admin verify: payment verified mail, in Players Pool",
+          len(_brevo_calls) == 2
+          and _mail["to"][0]["email"] == "paycopy@gmail.com"
+          and "Payment Verified" in _mail["subject"]
+          and "₹200" in _mail["textContent"]
+          and "UTR901000111" in _mail["textContent"]
+          and "Players Pool" in _mail["textContent"]
+          and b"payment-status email has been sent" in r.data)
+
+    r = post(_mg, "/register-player",
+             {"name": "Reject Me", "usn": "1NC24CS903",
+              "gmail": "rejectme@gmail.com", "role": "Bowler",
+              "fee_txn_ref": "UTR903000111", "fee_confirmed": "yes"})
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _rej_id = _edb.execute(
+        "SELECT id FROM players WHERE usn='1NC24CS903'").fetchone()[0]
+    _edb.close()
+    r = post(_ma, f"/admin/players/{_rej_id}/fee/reject", {})
+    _mail = _brevo_calls[-1]
+    check("admin reject: payment not verified mail with next step",
+          _mail["to"][0]["email"] == "rejectme@gmail.com"
+          and "Payment Not Verified" in _mail["subject"]
+          and "UTR903000111" in _mail["textContent"]
+          and "contact the admin" in _mail["textContent"]
+          and "Do not pay again" in _mail["textContent"])
+
+    _before = len(_brevo_calls)
+    r = post(_ma, f"/admin/players/{_rej_id}/delete",
+             {"confirm_delete": "1"})
+    _mail = _brevo_calls[-1]
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _gone = _edb.execute("SELECT COUNT(*) FROM players WHERE id=?",
+                         (_rej_id,)).fetchone()[0] == 0
+    _edb.close()
+    check("admin delete: removal mail to player, row deleted from DB",
+          len(_brevo_calls) == _before + 1 and _gone
+          and _mail["to"][0]["email"] == "rejectme@gmail.com"
+          and "Removed from Nagarjuna Premier League" in _mail["subject"]
+          and "you have been removed" in _mail["textContent"].lower()
+          and "Reject Me" in _mail["textContent"]
+          and "1NC24CS903" in _mail["textContent"]
+          and "deleted from the database" in _mail["textContent"]
+          and b"removal email has been sent to rejectme@gmail.com" in r.data)
+
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _remaining = _edb.execute(
+        "SELECT gmail FROM players ORDER BY id").fetchall()
+    _edb.close()
+    _before = len(_brevo_calls)
+    r = post(_ma, "/admin/players/delete-all", {"confirm_delete": "1"})
+    _removal = _brevo_calls[_before:]
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _empty = _edb.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 0
+    _edb.close()
+    check("delete all: removal mail to every deleted player",
+          _empty and len(_removal) == len(_remaining) > 0
+          and [m["to"][0]["email"] for m in _removal]
+          == [row[0] for row in _remaining]
+          and all("Removed from Nagarjuna Premier League" in m["subject"]
+                  for m in _removal)
+          and b"Removal emails sent to all" in r.data)
+finally:
+    auction.urllib.request.urlopen = _real_urlopen
+    os.environ.pop("BREVO_API_KEY", None)
+    os.environ.pop("MAIL_FROM", None)
+
+# No fee configured -> registration saved pending, NO confirmation mail.
+_ma2 = auction.app.test_client()
+login(_ma2, "admin", "admin123")
+post(_ma2, "/admin/settings/fee",
+     {"fee_amount": "", "fee_upi_id": "", "fee_instructions": ""})
+_sent2 = []
+_real_sender2 = auction.send_registration_confirmation
+auction.send_registration_confirmation = lambda p: _sent2.append(p) or True
+try:
+    _ng = auction.app.test_client()
+    r = post(_ng, "/register-player",
+             {"name": "Pending Pay", "usn": "1NC24CS904",
+              "gmail": "pendingpay@gmail.com", "role": "Other"})
+    check("fee not configured: registered pending, no confirmation mail",
+          b"Registration saved" in r.data and _sent2 == []
+          and b"confirmation email will be sent after you complete" in r.data
+          and b"email has been sent" not in r.data)
+finally:
+    auction.send_registration_confirmation = _real_sender2
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

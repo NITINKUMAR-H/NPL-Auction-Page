@@ -32,10 +32,11 @@ services:
         sync: false
       - key: BRANCH_PASSWORD
         sync: false
-      # Player registration confirmation email (Brevo HTTPS API; Render
-      # blocks SMTP). Set both in Render -> Environment after verifying a
-      # sender in Brevo. Until then registrations still work, email is
-      # simply skipped. See README "Confirmation email (Brevo)".
+      # Player emails (registration payment copy, payment verified/
+      # rejected, admin removal) via Brevo HTTPS API; Render blocks SMTP.
+      # Set BREVO_API_KEY + MAIL_FROM below in Render -> Environment after
+      # verifying a sender in Brevo. Until then registration/deletion
+      # still work and email is skipped. See README "Player emails".
       # Neon PostgreSQL pooled connection string (see README
       # "Database (Neon PostgreSQL)"). Paste it in Render -> Environment;
       # never commit it to GitHub or send it in chat.
