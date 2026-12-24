@@ -730,10 +730,62 @@ def build_removal_email(player):
         badge_color="#dc2626")
 
 
+_LAST_EMAIL_ERROR = {"reason": ""}
+
+
+def last_email_error():
+    """Safe, secret-free reason category for the last email failure."""
+    return _LAST_EMAIL_ERROR.get("reason", "")
+
+
+def _parse_sender(raw):
+    """Parse MAIL_FROM in any common format -> (email, name-or-'').
+
+    Accepts 'name@example.com', 'Display Name <name@example.com>',
+    '"Display Name" <name@example.com>' and quoted values. Brevo's API
+    rejects the whole 'Name <email>' string in sender.email, which is
+    a common cause of live send failures when the env var is pasted in
+    display format.
+    """
+    value = (raw or "").strip().strip('"').strip("'").strip()
+    match = re.search(r"<\s*([^<>\s]+@[^<>\s]+)\s*>", value)
+    if match:
+        name = value[:match.start()].strip().strip('"').strip("'").strip()
+        return match.group(1).strip(), name
+    return value, ""
+
+
+def _brevo_error_reason(status, body):
+    """Map a Brevo API error to a safe admin-facing reason category."""
+    code = message = ""
+    try:
+        parsed = json.loads(body or "{}")
+        code = str(parsed.get("code", ""))
+        message = str(parsed.get("message", ""))
+    except Exception:
+        message = (body or "")[:200]
+    low = f"{code} {message}".lower()
+    if status in (401, 403) or "unauthorized" in low or "api key" in low:
+        reason = "Brevo API key invalid or not authorised"
+    elif "sender" in low and ("not valid" in low or "invalid" in low
+                              or "not verified" in low or "unknown" in low):
+        reason = "Brevo sender email invalid or not verified"
+    elif "ip" in low and ("authoris" in low or "authoriz" in low
+                          or "whitelist" in low or "restrict" in low):
+        reason = "Brevo blocked this server IP (check authorised IPs)"
+    elif "credit" in low or "quota" in low or "limit" in low:
+        reason = "Brevo sending limit reached"
+    elif status == 400:
+        reason = "Brevo rejected the email request"
+    else:
+        reason = f"Brevo error (HTTP {status})"
+    return reason, code, message
+
+
 def email_configured():
     """True when Brevo (production) or SMTP (local) email is configured."""
-    sender = (os.environ.get("MAIL_FROM")
-              or os.environ.get("BREVO_SENDER_EMAIL", "")).strip()
+    sender, _ = _parse_sender(os.environ.get("MAIL_FROM")
+                              or os.environ.get("BREVO_SENDER_EMAIL", ""))
     return bool(sender and (os.environ.get("BREVO_API_KEY", "").strip()
                             or os.environ.get("SMTP_HOST", "").strip()))
 
@@ -746,13 +798,15 @@ def send_player_email(player, subject, text, html):
     Returns True only when the email was actually sent; False when email
     is not configured or sending fails (logged).
     """
+    _LAST_EMAIL_ERROR["reason"] = ""
     try:
-        sender = (os.environ.get("MAIL_FROM")
-                  or os.environ.get("BREVO_SENDER_EMAIL", "")).strip()
+        sender, parsed_name = _parse_sender(
+            os.environ.get("MAIL_FROM")
+            or os.environ.get("BREVO_SENDER_EMAIL", ""))
         sender_name = (os.environ.get("MAIL_FROM_NAME")
-                       or os.environ.get("BREVO_SENDER_NAME",
-                                         "Nagarjuna Premier League"))
-        api_key = os.environ.get("BREVO_API_KEY", "").strip()
+                       or os.environ.get("BREVO_SENDER_NAME")
+                       or parsed_name or "Nagarjuna Premier League")
+        api_key = os.environ.get("BREVO_API_KEY", "").strip().strip('"').strip("'")
         if api_key and sender:
             payload = json.dumps({
                 "sender": {"email": sender, "name": sender_name},
@@ -762,9 +816,30 @@ def send_player_email(player, subject, text, html):
             req = urllib.request.Request(
                 "https://api.brevo.com/v3/smtp/email", data=payload,
                 headers={"api-key": api_key, "Content-Type": "application/json",
-                         "Accept": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                return 200 <= resp.status < 300
+                         "Accept": "application/json",
+                         "User-Agent": "NagarjunaPremierLeague/1.0"},
+                method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    if 200 <= resp.status < 300:
+                        return True
+                    body = resp.read().decode("utf-8", "replace")
+                    reason, code, message = _brevo_error_reason(
+                        resp.status, body)
+                    _LAST_EMAIL_ERROR["reason"] = reason
+                    app.logger.error(
+                        "Brevo email failed for %s: HTTP %s code=%s "
+                        "message=%s", player.get("gmail", "?"),
+                        resp.status, code, message[:300])
+                    return False
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode("utf-8", "replace")
+                reason, code, message = _brevo_error_reason(exc.code, body)
+                _LAST_EMAIL_ERROR["reason"] = reason
+                app.logger.error(
+                    "Brevo email failed for %s: HTTP %s code=%s message=%s",
+                    player.get("gmail", "?"), exc.code, code, message[:300])
+                return False
         smtp_host = os.environ.get("SMTP_HOST", "").strip()
         if smtp_host and sender:
             msg = EmailMessage()
@@ -787,6 +862,8 @@ def send_player_email(player, subject, text, html):
                         player.get("gmail", "?"))
         return False
     except Exception:  # email must never break registration/deletion
+        if not _LAST_EMAIL_ERROR["reason"]:
+            _LAST_EMAIL_ERROR["reason"] = "email service unreachable"
         app.logger.exception("Player email failed for %s",
                              player.get("gmail", "?"))
         return False
@@ -881,7 +958,9 @@ def _email_flash_suffix(sent, gmail, what="email"):
     if sent:
         return f" A {what} has been sent to {gmail}."
     if email_configured():
-        return f" The {what} could not be sent to {gmail}."
+        reason = last_email_error()
+        suffix = f" Reason: {reason}." if reason else ""
+        return f" The {what} could not be sent to {gmail}.{suffix}"
     return f" Email is not configured yet, so no {what} was sent to {gmail}."
 
 

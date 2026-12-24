@@ -1252,8 +1252,40 @@ try:
         "SELECT confirmation_mail_sent FROM players WHERE id=?",
         (_retry_row[0],)).fetchone()[0]
     _edb.close()
+    # MAIL_FROM in display format must be parsed to a bare sender email.
+    os.environ["MAIL_FROM"] = "Nagarjuna Premier League <npl-test@example.com>"
+    r = post(_ma,
+             f"/admin/players/{_retry_row[0]}/resend-confirmation-mail", {})
+    check("MAIL_FROM display format: sender email parsed for Brevo",
+          _brevo_calls[-1]["sender"]["email"] == "npl-test@example.com"
+          and _brevo_calls[-1]["sender"]["name"]
+          == "Nagarjuna Premier League")
+    os.environ["MAIL_FROM"] = "npl-test@example.com"
+    _brevo_calls.pop()
+    # Brevo HTTP error: safe reason category shown, no key leaked.
+    import io as _io
+    def _http_fail_urlopen(req, timeout=None):
+        raise auction.urllib.error.HTTPError(
+            req.full_url, 401, "Unauthorized", {},
+            _io.BytesIO(b'{"code":"unauthorized",'
+                        b'"message":"Key not found"}'))
+    auction.urllib.request.urlopen = _http_fail_urlopen
+    r = post(_ma,
+             f"/admin/players/{_retry_row[0]}/resend-confirmation-mail", {})
+    auction.urllib.request.urlopen = _fake_urlopen
+    check("Brevo 401 resend: safe reason in flash, key not leaked",
+          b"could not be sent" in r.data
+          and b"Brevo API key invalid" in r.data
+          and b"test-key-not-real" not in r.data)
+    r = post(_ma,
+             f"/admin/players/{_retry_row[0]}/resend-confirmation-mail", {})
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _flag = _edb.execute(
+        "SELECT confirmation_mail_sent FROM players WHERE id=?",
+        (_retry_row[0],)).fetchone()[0]
+    _edb.close()
     check("admin resend confirmation mail: verified player gets mail",
-          len(_brevo_calls) == 3
+          len(_brevo_calls) == 4
           and _brevo_calls[-1]["to"][0]["email"] == "mailretry@gmail.com"
           and "Payment Verified" in _brevo_calls[-1]["subject"]
           and "906000111000" in _brevo_calls[-1]["textContent"]
@@ -1276,7 +1308,7 @@ try:
     check("admin resend anytime: already-sent verified player gets mail again",
           b"resend the confirmation mail anytime" in _admin_page
           and _admin_page.count(b"Resend confirmation mail") >= 3
-          and len(_brevo_calls) == 4
+          and len(_brevo_calls) == 5
           and _brevo_calls[-1]["to"][0]["email"] == "paycopy@gmail.com"
           and "Payment Verified" in _brevo_calls[-1]["subject"]
           and "₹200" in _brevo_calls[-1]["textContent"]
@@ -1296,7 +1328,7 @@ try:
     r = post(_ma,
              f"/admin/players/{_pending_id}/resend-confirmation-mail", {})
     check("admin resend unverified: blocked, no confirmation mail",
-          len(_brevo_calls) == 4
+          len(_brevo_calls) == 5
           and b"is not verified yet" in r.data
           and b"no confirmation" in r.data
           and b"Player is not verified yet"
@@ -1310,7 +1342,7 @@ try:
     r_guest = post(
         _guest, f"/admin/players/{_pay_id}/resend-confirmation-mail", {})
     check("resend confirmation mail: branch and guest blocked",
-          len(_brevo_calls) == 4
+          len(_brevo_calls) == 5
           and r_branch.status_code == 403
           and b"Please log in first" in r_guest.data)
 
