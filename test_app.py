@@ -488,7 +488,7 @@ check("UPI QR scanner: exact admin amount fixed in payload, scan + copy UI",
       and b"Open UPI app to pay" in r.data
       and b'inputmode="numeric"' in r.data
       and b'pattern="[0-9]{12}"' in r.data and b'maxlength="12"' in r.data
-      and b"Admin will verify after your payment is" in r.data)
+      and b"auto-verifies instantly" in r.data)
 check("UPI QR helpers: payload exact, no QR when fee/UPI unset",
       auction.upi_payment_uri(200, "testcollege@okbank").startswith(
           "upi://pay?pa=testcollege%40okbank")
@@ -522,54 +522,78 @@ r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
           "role": "Bowler", "fee_txn_ref": "1234 5678 9012",
           "fee_confirmed": "yes"})
-check("applicant pays during registration -> pending verification",
-      b"Paid - waiting admin verification" in r.data
-      and b"verify after your payment is received" in r.data)
+check("applicant pays during registration -> auto-verified instantly on UTR",
+      b"Payment auto-verified" in r.data
+      and b"instantly on UTR submission" in r.data
+      and b"now in the" in r.data and b"Players Pool" in r.data)
 with auction.app.app_context():
     _snap = auction.get_db().execute(
-        "SELECT fee_amount_snapshot, fee_txn_ref, fee_status FROM players"
+        "SELECT fee_amount_snapshot, fee_txn_ref, fee_status, fee_paid,"
+        " fee_paid_at, fee_verified_at, fee_verification_method FROM players"
         " WHERE usn='1NC24CS004'").fetchone()
-check("amount snapshot fixed to admin fee, UTR stored cleaned 12-digit",
+check("amount snapshot fixed, UTR cleaned, auto-verified with audit fields",
       _snap["fee_amount_snapshot"] == 200
       and _snap["fee_txn_ref"] == "123456789012"
-      and _snap["fee_status"] == "paid_pending_verification")
+      and _snap["fee_status"] == "verified" and _snap["fee_paid"] == 1
+      and bool(_snap["fee_paid_at"]) and bool(_snap["fee_verified_at"])
+      and _snap["fee_verification_method"] == "utr_auto")
 r = post(guest, "/register-player",
          {"name": "Test Dup", "usn": "1NC24CS099", "gmail": "dup@gmail.com",
           "role": "Bowler", "fee_txn_ref": "123456789012",
           "fee_confirmed": "yes"})
 check("duplicate UTR rejected", b"This UTR is already used" in r.data)
 r = c.get("/admin/registered-players")
-check("admin sees who paid: status, amount, UTR and paid time",
-      b"Paid - waiting verification" in r.data
-      and b"Paid waiting verification" in r.data
+check("admin sees auto-verified: status, amount, UTR, paid/verified time",
+      b"Verified (auto-verified on UTR)" in r.data
+      and b"auto-verified instantly on UTR" in r.data
       and b"123456789012" in r.data and "₹200".encode() in r.data
-      and b"Paid at:" in r.data
-      and b"Verify only after checking the money is received" in r.data
-      and b"cannot auto-confirm receipt" in r.data)
+      and b"Paid at:" in r.data and b"Verified at:" in r.data
+      and b"Audit the college UPI account" in r.data
+      and b">Verify</button>" not in r.data
+      and b">Reject</button>" in r.data)
 r = c.get("/admin/registered-players?fee=paid")
-check("admin filter shows only paid-waiting players",
-      b"Test Four" in r.data and b"Test One" not in r.data)
+check("admin legacy paid-waiting filter empty after auto-verify",
+      b"Test Four" not in r.data
+      and b"No players in this entry fee status" in r.data)
+r = c.get("/admin/registered-players?fee=verified")
+check("admin verified filter shows auto-verified player",
+      b"Test Four" in r.data)
 r = c.get("/players")
-check("paid-but-unverified player is not in the pool yet",
-      b"Test Four" not in r.data)
+check("auto-verified player is in the pool instantly",
+      b"Test Four" in r.data)
 r = c.get("/")
-check("home count excludes unverified payment",
-      b"<b>3</b><span>REGISTERED PLAYERS</span>" in r.data)
-r = post(c, "/admin/players/4/fee/verify")
-check("admin verifies applicant payment", b"Fee payment verified" in r.data)
-r = c.get("/players")
-check("verified player enters the pool", b"Test Four" in r.data)
-r = c.get("/")
-check("home count includes newly verified player",
+check("home count includes auto-verified player instantly",
       b"<b>4</b><span>REGISTERED PLAYERS</span>" in r.data)
 post(guest, "/register-player",
      {"name": "Test Five", "usn": "1NC24CS005", "gmail": "test5@gmail.com",
       "role": "Batsman", "fee_txn_ref": "987654321098", "fee_confirmed": "yes"})
-r = post(c, "/admin/players/5/fee/reject")
-check("admin rejects a fee payment", b"Fee payment rejected" in r.data
-      and b"Rejected" in r.data)
 r = c.get("/players")
-check("rejected player does not enter the pool", b"Test Five" not in r.data)
+check("second UTR player auto-verified into pool", b"Test Five" in r.data)
+r = post(c, "/admin/players/5/fee/reject")
+check("admin rejects auto-verified payment (fake UTR audit)",
+      b"Fee payment rejected" in r.data and b"Rejected" in r.data)
+r = c.get("/players")
+check("rejected auto-verified player removed from pool",
+      b"Test Five" not in r.data)
+# Legacy paid-pending row: admin Verify still works for it.
+import sqlite3 as _legacy_sqlite3
+_legacy_db = _legacy_sqlite3.connect(os.environ["DATABASE_PATH"])
+_legacy_db.execute(
+    "UPDATE players SET fee_status='paid_pending_verification', fee_paid=0,"
+    " fee_verified_at=NULL, fee_verification_method='' WHERE id=5")
+_legacy_db.commit(); _legacy_db.close()
+r = c.get("/admin/registered-players")
+check("legacy paid-pending row shows Verify button again",
+      b"Paid - waiting verification" in r.data
+      and b">Verify</button>" in r.data)
+r = post(c, "/admin/players/5/fee/verify")
+check("admin verifies legacy pending payment",
+      b"Fee payment verified" in r.data
+      and b"Test Five" in c.get("/players").data)
+r = post(c, "/admin/players/5/fee/reject")
+check("admin rejects again after legacy verify",
+      b"Fee payment rejected" in r.data
+      and b"Test Five" not in c.get("/players").data)
 
 # Stop control on a fresh room; player pool contains only real registrations
 r = c.get("/admin/registered-players")
@@ -686,9 +710,12 @@ check("registration sends confirmation email to player Gmail",
       and b"registration and payment-copy email has been sent to mailtest@gmail.com" in r.data)
 _subject, _text, _html = auction.build_registration_email(_sent[0])
 check("confirmation email content: subject, name, USN, role, fee status",
-      "Registration Successful" in _subject and "Payment Copy" in _subject and "NPL" in _subject
+      "Registration Successful" in _subject and "Payment Verified" in _subject and "NPL" in _subject
       and "Mail Test" in _text and "1NC24CS006" in _text
-      and "All-rounder" in _html and "waiting for admin verification" in _text
+      and "All-rounder" in _html and "auto-verified instantly" in _text
+      and "Payment status: Verified" in _text
+      and _sent[0]["fee_status"] == "verified"
+      and _sent[0]["fee_verification_method"] == "utr_auto"
       and "\u20b9200" in _text and "555000111000" in _text
       and "payment copy" in _text.lower())
 
@@ -700,7 +727,7 @@ r = post(mail_guest, "/register-player",
           "role": "Bowler", "fee_txn_ref": "555000222000",
           "fee_confirmed": "yes"})
 check("email failure does not break registration, no false sent claim",
-      b"Registration saved" in r.data
+      b"Registration successful" in r.data
       and b"email has been sent" not in r.data
       and b"Mail Fail" in c.get("/admin/registered-players").data)
 auction.send_registration_confirmation = _real_sender
@@ -716,7 +743,7 @@ r = post(mail_guest, "/register-player",
           "role": "Batsman", "fee_txn_ref": "555000333000",
           "fee_confirmed": "yes"})
 check("no email config: registration still succeeds, no false sent claim",
-      b"Registration saved" in r.data
+      b"Registration successful" in r.data
       and b"email has been sent" not in r.data)
 
 # Players page: registered-player cards, click-for-details, Gmail privacy
@@ -743,7 +770,7 @@ r = b.get("/all-players")
 check("players page lists registered cards with details data + filters/modal",
       r.status_code == 200 and b'class="player-tile"' in r.data
       and b"Mail Test" in r.data and b"1NC24CS006" in r.data
-      and b"Paid - waiting verification" in r.data
+      and b"Verified" in r.data
       and b"player-search" in r.data and b"player-role-filter" in r.data
       and b"player-status-filter" in r.data
       and b'id="player-modal-backdrop"' in r.data
@@ -767,8 +794,8 @@ check("players page shows Gmail + manage link to admin only",
       b"mailtest@gmail.com" in r.data and b"Gmail (admin only)" in r.data
       and b"Manage in Registered Players" in r.data)
 r = b.get("/players")
-check("players pool still fee-verified only (gallery is separate)",
-      b"Sold Star" in r.data and b"Mail Test" not in r.data)
+check("players pool includes auto-verified gallery players",
+      b"Sold Star" in r.data and b"Mail Test" in r.data)
 
 # Global base price: admin updates -> EVERY player changes
 def _base_prices():
@@ -817,7 +844,7 @@ r = post(_guest_bp, "/register-player",
           "fee_txn_ref": "555000444000", "fee_confirmed": "yes"})
 _prices, _ = _base_prices()
 check("new registration gets current global base price",
-      b"Registration saved" in r.data and _prices["1NC24CS011"] == 250)
+      b"Registration successful" in r.data and _prices["1NC24CS011"] == 250)
 _d = _sqlite3.connect(os.environ["DATABASE_PATH"])
 _sold_id = _d.execute(
     "SELECT id FROM players WHERE usn='1NC24CS010'").fetchone()[0]
@@ -1008,7 +1035,7 @@ try:
               "photo": (io.BytesIO(PNG), "cloud.png")},
              content_type="multipart/form-data")
     check("cloudinary: registration with photo succeeds via Cloudinary",
-          b"Registration saved" in r.data)
+          b"Registration successful" in r.data)
     with auction.app.app_context():
         _row = auction.get_db().execute(
             "SELECT id, photo, photo_public_id FROM players WHERE usn=?",
@@ -1083,7 +1110,7 @@ r = post(_rg, "/register-player",
           "gmail": "deleteme2@gmail.com", "role": "Bowler",
           "fee_txn_ref": "900000111000", "fee_confirmed": "yes"})
 check("same USN can register again fresh after database delete",
-      b"Registration saved" in r.data
+      b"Registration successful" in r.data
       and b"Delete Me Again" in _da.get("/admin/registered-players").data)
 
 
@@ -1123,13 +1150,13 @@ try:
           len(_brevo_calls) == 1
           and _mail["to"][0]["email"] == "paycopy@gmail.com"
           and "Registration Successful" in _mail["subject"]
-          and "Payment Copy" in _mail["subject"]
+          and "Payment Verified" in _mail["subject"]
           and "Pay Copy" in _mail["textContent"]
           and "1NC24CS901" in _mail["textContent"]
           and "₹200" in _mail["textContent"]
           and "901000111000" in _mail["textContent"]
-          and "waiting for admin verification" in _mail["textContent"]
-          and "not verified yet" in _mail["textContent"]
+          and "auto-verified instantly" in _mail["textContent"]
+          and "Payment status: Verified" in _mail["textContent"]
           and b"registration and payment-copy email has been sent" in r.data)
 
     check("no payment submitted: no registered confirmation mail",

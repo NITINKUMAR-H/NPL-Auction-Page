@@ -26,7 +26,7 @@
     <div class="register-banner-content">
       <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
       <h1 class="register-banner-headline">Nagarjuna <span class="grad-text">Premier League</span></h1>
-      <p class="register-banner-sub">Player Registration — first fill your details, then pay the entry fee, and enter the auction pool after admin verification.</p>
+      <p class="register-banner-sub">Player Registration — first fill your details, then pay the entry fee; payment auto-verifies instantly on UTR submission and you enter the auction pool.</p>
     </div>
   </section>
   <div class="register-wrap">
@@ -40,7 +40,7 @@
         <p class="player-card-intro">Two simple steps and you are in the player pool.</p>
         <ol class="register-steps">
           <li data-step-indicator="1" class="active"><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail, playing role and your photo.</small></span></li>
-          <li data-step-indicator="2"><span class="step-num">2</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Admin verifies it.</small></span></li>
+          <li data-step-indicator="2"><span class="step-num">2</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Payment auto-verifies instantly on UTR submission.</small></span></li>
         </ol>
         <div class="player-card-fee">
           {% if fee_amount_value > 0 %}
@@ -50,7 +50,7 @@
           {% else %}
           <span>Entry Fee — Mandatory</span>
           <strong class="fee-tbc">To be confirmed</strong>
-          <small>Entry fee payment is required. Amount and college UPI ID are to be confirmed by admin; registration stays pending and you will not enter the auction pool until admin verifies payment.</small>
+          <small>Entry fee payment is required. Amount and college UPI ID are to be confirmed by admin; registration stays pending and you will not enter the auction pool until the fee is set and you pay with a valid UTR.</small>
           {% endif %}
         </div>
       </aside>
@@ -143,7 +143,7 @@
               <button class="btn btn-primary register-submit" type="button"
                       id="razorpayRegisterBtn">Pay {{ fee_amount }} with Razorpay</button>
               <p class="muted">Or pay by the UPI QR scanner below and enter
-                the 12-digit UTR for admin verification.</p>
+                the 12-digit UTR — payment auto-verifies instantly.</p>
             </section>
             {% endif %}
             <section class="payment-box" aria-label="Entry fee payment">
@@ -180,8 +180,8 @@
                        placeholder="Enter 12-digit UTR" autocomplete="off">
               </div>
               <p class="muted">After paying, enter the <strong>12-digit UTR</strong>
-                shown in your UPI app. Admin will verify after your payment is
-                received in the college UPI account.</p>
+                shown in your UPI app. Your payment
+                <strong>auto-verifies instantly</strong> when you submit the UTR.</p>
               <label class="check-row" for="fee_confirmed">
                 <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
                        {% if form.get('fee_confirmed') %}checked{% endif %}>
@@ -189,16 +189,17 @@
               </label>
               <p class="muted"><strong>Required:</strong> enter the 12-digit UTR and tick
                 "I have paid" — registration will not submit without entry fee payment.
-                Your status will be <strong>Paid - waiting admin verification</strong>:
-                admin will verify after your payment is received in the college
-                UPI account. You enter the auction pool only after verification.</p>
+                Your payment will be <strong>auto-verified instantly</strong> on
+                UTR submission and you will enter the Players Pool right away.
+                Admin may audit the UPI account later — a fake UTR can be
+                rejected/removed.</p>
             </section>
             {% else %}
             <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
               Amount and college UPI ID: <strong>amount to be confirmed by admin</strong>.
               You can register now; your entry fee status will stay pending, and you
               will not enter the auction pool until the admin confirms the fee and
-              verifies your payment.</p>
+              you pay with a valid UTR (auto-verified instantly).</p>
             <section class="payment-box entry-fee-pending" aria-label="Entry fee payment required">
               <h3>Entry fee payment is required</h3>
               <p>Every new player must pay the entry fee while registering.
@@ -207,8 +208,8 @@
                 until the admin sets it in the Admin Dashboard.</p>
               <p class="muted">You can submit your registration now, but it will
                 stay <strong>pending</strong>: you will not be verified and will
-                not enter the auction pool until the entry fee is paid and the
-                admin verifies your payment.</p>
+                not enter the auction pool until the fee is set and you pay
+                with a valid 12-digit UTR.</p>
             </section>
             {% endif %}
             <div class="step-nav-row">

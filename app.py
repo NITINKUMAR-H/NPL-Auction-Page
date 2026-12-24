@@ -293,6 +293,8 @@ CREATE TABLE IF NOT EXISTS players (
     fee_amount_snapshot REAL,
     fee_txn_ref TEXT NOT NULL DEFAULT '',
     fee_paid_at TEXT,
+    fee_verified_at TEXT,
+    fee_verification_method TEXT NOT NULL DEFAULT '',
     razorpay_order_id TEXT NOT NULL DEFAULT '',
     razorpay_payment_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -423,6 +425,9 @@ def init_db():
         + ("DOUBLE PRECISION" if db.is_postgres else "REAL"),
         "fee_txn_ref": "ALTER TABLE players ADD COLUMN fee_txn_ref TEXT NOT NULL DEFAULT ''",
         "fee_paid_at": "ALTER TABLE players ADD COLUMN fee_paid_at TEXT",
+        "fee_verified_at": "ALTER TABLE players ADD COLUMN fee_verified_at TEXT",
+        "fee_verification_method": "ALTER TABLE players ADD COLUMN"
+        " fee_verification_method TEXT NOT NULL DEFAULT ''",
         "photo_public_id": "ALTER TABLE players ADD COLUMN photo_public_id"
         " TEXT NOT NULL DEFAULT ''",
         "razorpay_order_id": "ALTER TABLE players ADD COLUMN razorpay_order_id"
@@ -535,15 +540,20 @@ def build_registration_email(player):
             (txn_label, txn_ref),
             ("Payment status", fee_label)])
     elif status == "verified":
-        subject = ("NPL Registration Successful - Payment Verified"
-                   if razorpay_payment_id else
-                   "NPL Player Registration Successful - Payment Copy")
+        subject = "NPL Registration Successful - Payment Verified"
         heading = "Registration successful - payment verified"
         intro = (f"Hello {player['name']}, your registration for the "
                  "Nagarjuna Premier League player auction is successful "
                  "and your entry fee payment is verified.")
-        closing = (("Payment verified automatically at payment time. "
-                    if razorpay_payment_id else "")
+        method = (player.get("fee_verification_method") or "").strip()
+        if razorpay_payment_id or method == "razorpay":
+            verified_how = "Payment verified automatically at payment time. "
+        elif method == "utr_auto":
+            verified_how = ("Payment auto-verified instantly when you "
+                            "submitted your UTR. ")
+        else:
+            verified_how = ""
+        closing = (verified_how
                    + "You are in the Players Pool. Departments can bid for "
                      "you in the live auction. Keep this email as your "
                      "payment copy.")
@@ -915,7 +925,9 @@ def razorpay_mark_verified(db, player, payment_id):
         return False
     db.execute(
         "UPDATE players SET fee_status='verified', fee_paid=1,"
-        " fee_txn_ref=?, razorpay_payment_id=?, fee_paid_at=datetime('now')"
+        " fee_txn_ref=?, razorpay_payment_id=?, fee_paid_at=datetime('now'),"
+        " fee_verified_at=datetime('now'),"
+        " fee_verification_method='razorpay'"
         " WHERE id=?", (payment_id, payment_id, player["id"]))
     db.commit()
     return True
@@ -1355,8 +1367,11 @@ def register_player():
     The applicant pays the registration fee while registering. When the
     admin has set a fee, the applicant pays by UPI to the college UPI ID
     shown on the page and must enter the transaction/reference ID (UTR)
-    and confirm payment before the registration is saved. The payment then
-    waits for admin verification; only verified players enter the pool.
+    and confirm payment before the registration is saved. A valid
+    12-digit UTR submission auto-verifies the payment immediately at
+    that time (admin can audit the college UPI account later and
+    reject/delete if the UTR was fake); only verified players enter
+    the pool.
     If no fee is set yet, registration is saved as fee-pending.
     Backend-linked to Admin -> Registered Players.
 
@@ -1485,7 +1500,9 @@ def register_player():
                     " photo=?, photo_public_id=?, base_price=?,"
                     " fee_status='pending', fee_paid=0,"
                     " fee_amount_snapshot=?, fee_txn_ref='',"
-                    " razorpay_payment_id='', fee_paid_at=NULL WHERE id=?",
+                    " razorpay_payment_id='', fee_paid_at=NULL,"
+                    " fee_verified_at=NULL, fee_verification_method=''"
+                    " WHERE id=?",
                     (name, gmail, role,
                      photo_name or existing["photo"],
                      photo_public_id or existing["photo_public_id"],
@@ -1530,14 +1547,15 @@ def register_player():
         if fee["fee_amount_value"] > 0:
             db.execute(
                 "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
-                "base_price,fee_status,fee_amount_snapshot,fee_txn_ref,fee_paid_at)"
-                " VALUES(?,?,?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
+                "base_price,fee_status,fee_paid,fee_amount_snapshot,fee_txn_ref,"
+                "fee_paid_at,fee_verified_at,fee_verification_method)"
+                " VALUES(?,?,?,?,?,?,?,'verified',1,?,?,datetime('now'),"
+                "datetime('now'),'utr_auto')",
                 (name, usn, gmail, photo_name, photo_public_id, role, base_price,
                  fee["fee_amount_value"], txn_ref))
-            message = ("Registration saved. Paid - waiting admin verification: "
-                       "the admin will verify after your payment is received "
-                       "in the college UPI account. You will enter the "
-                       "auction pool after the admin verifies your payment.")
+            message = ("Registration successful. Payment auto-verified "
+                       "instantly on UTR submission — you are now in the "
+                       "Players Pool.")
         else:
             db.execute(
                 "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
@@ -1555,8 +1573,11 @@ def register_player():
                            (usn,)).fetchone()
         player_email = dict(saved) if saved else {
             "name": name, "usn": usn, "gmail": gmail, "role": role,
-            "fee_status": ("paid_pending_verification"
+            "fee_status": ("verified"
                            if fee["fee_amount_value"] > 0 else "pending"),
+            "fee_verification_method": ("utr_auto"
+                                        if fee["fee_amount_value"] > 0
+                                        else ""),
             "fee_amount_snapshot": fee["fee_amount_value"] or None,
             "fee_txn_ref": txn_ref}
         if fee["fee_amount_value"] > 0 and txn_ref and fee_confirmed:
@@ -1956,11 +1977,12 @@ def admin_registered_players():
 @app.route("/admin/players/<int:player_id>/fee/<action>", methods=["POST"])
 @admin_required
 def admin_fee_decision(player_id, action):
-    """Verify or reject the applicant's own fee payment.
+    """Verify (legacy pending rows) or reject a fee payment.
 
-    The admin cannot mark a player paid without the applicant paying during
-    registration; this only confirms (or rejects) that payment. Verified
-    players enter the auction pool, rejected/pending players do not.
+    UTR payments auto-verify on submission, so Verify is only needed for
+    legacy paid-pending rows. Reject still works on auto-verified players
+    when the admin audit finds the UTR fake / money not received: the
+    player leaves the pool and gets the not-verified mail.
     """
     if action not in ("verify", "reject"):
         abort(404, "Unknown fee action.")
@@ -1969,8 +1991,16 @@ def admin_fee_decision(player_id, action):
     if player is None:
         abort(404, "Player not found.")
     status = "verified" if action == "verify" else "rejected"
-    db.execute("UPDATE players SET fee_status=?, fee_paid=? WHERE id=?",
-               (status, 1 if status == "verified" else 0, player_id))
+    if status == "verified":
+        db.execute(
+            "UPDATE players SET fee_status='verified', fee_paid=1,"
+            " fee_verified_at=datetime('now'),"
+            " fee_verification_method='admin' WHERE id=?", (player_id,))
+    else:
+        db.execute(
+            "UPDATE players SET fee_status='rejected', fee_paid=0,"
+            " fee_verified_at=NULL, fee_verification_method=''"
+            " WHERE id=?", (player_id,))
     db.commit()
     # Tell the player: verified = in the Players Pool; rejected = contact
     # admin with UTR. Email failure never undoes the admin decision.

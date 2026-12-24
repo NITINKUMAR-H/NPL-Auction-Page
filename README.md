@@ -104,24 +104,29 @@ Never share the real passwords in chat or commit them to GitHub.
    sent only after payment is submitted. Alternatively, when Razorpay
    keys are configured, Step 2 shows "Pay with Razorpay" and payment is
    verified automatically at payment time (see "Razorpay" below); the
-   QR + UTR + admin verification flow is the fallback.
-3. **Admin verifies each payment after it is received** in
-   **Admin → Registered Players**: the player stays
-   "Paid - waiting admin verification" until then. Every registration
-   shows fee status, exact amount, 12-digit UTR and paid time, with
-   total / verified / pending / rejected counts. **A static UPI QR
-   cannot auto-confirm that money was received** — check the college UPI
-   account for that UTR and exact amount first, then click **Verify**
-   (sends the Payment Verified mail, player enters the pool) or
-   **Reject** (sends the not-verified mail). Nothing is auto-verified.
-   The admin cannot mark a player paid without the applicant paying during
-   registration. **Only fee-verified players enter the Players Pool and the
-   auction room pool**; pending and rejected players do not. The home
-   "Registered Players" count is the fee-verified count.
+   QR + UTR flow is the fallback, and a valid UTR submission
+   auto-verifies the payment instantly (see point 3).
+3. **Payment auto-verifies instantly on UTR submission:** when the
+   player submits a valid 12-digit UTR + "I have paid", the payment is
+   marked **verified at that time**, the player enters the Players Pool
+   and home count immediately, and the confirmation mail (amount + UTR
+   copy, payment verified) is sent — no admin waiting. Honest limit:
+   this verification is **based on the UTR submitted**; a static UPI QR
+   cannot confirm money was received in the college account. The admin
+   audits the college UPI account later in **Admin → Registered
+   Players** (auto-verified status, amount, UTR, paid/verified time are
+   shown) and can **Reject** (removes from pool + not-verified mail) or
+   **Delete** (removes from database + removal mail) if a UTR is fake
+   or money was not received. The Verify button remains only for legacy
+   paid-pending rows. Invalid/duplicate UTRs are rejected and never
+   verified; no fee configured / no UTR stays pending with no
+   confirmation mail. **Only fee-verified players enter the Players
+   Pool and the auction room pool**; pending and rejected players do
+   not. The home "Registered Players" count is the fee-verified count.
 4. **Only the admin creates a room** (More menu (≡) → Auction Rooms → Create Auction Room):
    room name, purse per branch (points), rules text. All fee-verified
-   players are added to the pool in registration order, so verify payments
-   first, then create the room.
+   players are added to the pool in registration order, so players are auto-verified on UTR submission,
+   then create the room.
    There is no create button anywhere else.
 5. **Branches join** the room from the Auctions page with their department login.
    Department accounts can never register as players — they only bid.
@@ -347,12 +352,13 @@ The site emails the Gmail the player gave at registration:
   after the player submits payment in Step 2 (UTR + "I have paid"):
   "NPL Player Registration Successful — Payment Copy" with name, USN,
   role, registration date/time, entry fee amount paid, transaction/UTR
-  ID and payment status (*submitted, waiting for admin verification* —
-  never claimed verified before the admin verifies). A registration
+  ID and payment status (**verified** — auto-verified instantly on UTR
+  submission). A registration
   saved without payment / fee not configured / pending with no UTR gets
   **no** confirmation mail.
-- **Admin verifies the fee:** "NPL Payment Verified" mail with amount
-  and UTR — the player is now in the Players Pool.
+- **Admin verifies a legacy pending fee:** "NPL Payment Verified" mail
+  with amount and UTR — the player is now in the Players Pool. (New UTR
+  payments are already auto-verified, so no Verify click is needed.)
 - **Admin rejects the fee:** "NPL Payment Not Verified" mail asking the
   player to contact the admin/college with the UTR (and not pay again
   until the admin confirms).
@@ -401,8 +407,9 @@ Razorpay order (amount in paise), so the player cannot change it. Flow:
 4. Payment failed / checkout closed: registration stays pending; the
    player registers again with the **same USN** to retry payment (a fresh
    order is created). Verified players cannot register again.
-5. If Razorpay is **not** configured, the UPI QR scanner + 12-digit UTR +
-   admin verification flow remains exactly as before.
+5. If Razorpay is **not** configured, the UPI QR scanner + 12-digit UTR
+   flow applies, with payment auto-verified instantly on UTR submission
+   (admin audits later and can Reject/Delete a fake UTR).
 
 Setup:
 
