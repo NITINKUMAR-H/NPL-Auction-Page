@@ -62,6 +62,14 @@ check("header brand fixed to left, nav right (full-width header)",
       c.get("/static/css/style.css").data
       and b"justify-content:flex-start" in c.get("/static/css/style.css").data)
 _css = c.get("/static/css/style.css").data
+check("header college name font: Poppins, clean white + orange gradient accent",
+      b"family=Poppins:wght@400;500;600;700&display=swap" in _css
+      and b'.brand{font-family:"Poppins",system-ui' in _css
+      and b"font-weight:600" in _css and b"text-shadow:none" in _css
+      and b".brand .brand-accent{" in _css
+      and b"linear-gradient(90deg,#f6872a,#f5c518)" in _css
+      and b".brand small{" in _css
+      and b"color:rgba(255,255,255,.78)" in _css)
 check("hamburger color: navy-glass bg + white lines, orange hover/expanded "
       "(specificity beats white .btn, no white square)",
       b"header.site nav.main .hamburger-btn{" in _css

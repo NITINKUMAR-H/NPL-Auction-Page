@@ -3,6 +3,9 @@
    Deep Orange #F05819 hover, white cards, light grey #F8FAFC page.
    Campus photo + NCET logo: static/css/hero-images.css (embedded base64,
    same images as LostLink). */
+/* Header brand font: Poppins (display=swap; system fallbacks keep it clean
+   if Google Fonts is slow or offline). */
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 :root{--navy:#0E2455;--orange:#F6872A;--orange-hover:#F05819;--gold:#F5C518;
  --white:#FFFFFF;--page:#F8FAFC;--ink:#1a2233;--muted:#64748b;--line:#e2e8f0;--radius:12px;--container:1100px}
 *{box-sizing:border-box}
@@ -19,9 +22,14 @@ p{margin:0 0 12px}
 header.site{background:var(--navy);color:var(--white);width:100%}
 header.site .wrap{max-width:none;width:100%;margin:0;padding:10px 20px;display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
 .logo-slot{width:48px;height:48px;background:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:800;font-size:13px;text-align:center;line-height:1.1;flex:none;overflow:hidden}
-.brand{font-weight:800;line-height:1.2;color:#fff;text-decoration:none;font-size:1.02rem;text-align:left;min-width:0}
-.brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
-.brand .brand-accent{color:var(--orange)}
+.brand{font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+ font-weight:600;line-height:1.25;letter-spacing:.2px;color:#fff;text-decoration:none;
+ font-size:1.08rem;text-align:left;min-width:0;text-shadow:none;-webkit-text-stroke:0}
+.brand small{display:block;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+ font-weight:400;font-size:11.5px;letter-spacing:.4px;color:rgba(255,255,255,.78);margin-top:2px}
+.brand .brand-accent{font-weight:700;color:var(--orange);
+ background:linear-gradient(90deg,#f6872a,#f5c518);-webkit-background-clip:text;
+ background-clip:text;-webkit-text-fill-color:transparent}
 nav.main{display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;margin-left:auto}
 nav.main a{color:#fff;text-decoration:none;font-size:.95rem;font-weight:600}
 nav.main a:hover{color:var(--orange)}
@@ -172,7 +180,7 @@ tbody tr:hover{background:#fff7ed}
  .stat-card{padding:11px 6px}.stat-card b{font-size:23px}
  .hero-dark .motto{font-size:12px;padding-top:11px}}
 @media(max-width:480px){
- .brand small{display:none}.brand{font-size:15px}
+ .brand small{display:none}.brand{font-size:14.5px}
  .logo-slot{width:40px;height:40px}
  header.site .wrap{padding:8px 12px;gap:8px}
  nav.main{margin-left:0}
@@ -819,7 +827,7 @@ tbody tr:hover td:first-child{background:#fff7ed}
  main.auction-main{padding-left:max(12px,env(safe-area-inset-left));
   padding-right:max(12px,env(safe-area-inset-right))}
  .card{padding:13px}
- .brand{font-size:14px;flex-basis:132px}
+ .brand{font-size:13.5px;flex-basis:132px}
  .logo-slot{width:36px;height:36px}
  nav.main .user-pill{max-width:96px;padding:0 10px}
  .hero-headline{font-size:28px}
