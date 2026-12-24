@@ -882,3 +882,60 @@ nav.main{flex:0 1 auto;min-width:0;justify-content:flex-end}
  .brand{flex-basis:118px}
 }
 .payment-copy-thumb{width:72px;height:72px}
+
+/* Admin Registered Players — premium player cards (replaces cramped table) */
+.admin-players-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.admin-players-head h1{margin:0}
+.admin-players-sub{margin:4px 0 0;color:var(--muted);max-width:640px}
+.admin-total-chip{flex:none;text-align:center;background:var(--navy);color:#fff;border-radius:14px;padding:10px 20px;box-shadow:0 8px 20px rgba(14,36,85,.25);border-bottom:3px solid var(--orange)}
+.admin-total-chip b{display:block;font-size:1.7rem;line-height:1.1;color:#fff}
+.admin-total-chip span{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#f5c518}
+.admin-players-note{max-width:900px;line-height:1.6}
+.admin-player-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 20px;align-items:start}
+.admin-player-card{background:#fff;border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:16px;padding:18px;box-shadow:0 10px 28px rgba(14,36,85,.10);min-width:0}
+.admin-player-card.fee-card-verified{border-top-color:#047857}
+.admin-player-card.fee-card-paid_pending_verification{border-top-color:var(--orange)}
+.admin-player-card.fee-card-rejected{border-top-color:#b91c1c}
+.admin-player-top{display:flex;align-items:flex-start;gap:14px}
+.admin-player-photo{width:76px;height:76px;flex:none;object-fit:cover;border-radius:14px;border:2px solid var(--orange);background:var(--page)}
+.admin-player-initials{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--navy),#1d3a75);color:#fff;font-size:26px;font-weight:800;letter-spacing:.04em}
+.admin-player-id{flex:1 1 auto;min-width:0}
+.admin-player-name{font-size:1.3rem;line-height:1.2;margin:2px 0 6px;overflow-wrap:break-word}
+.admin-player-meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 5px}
+.admin-usn{background:var(--navy);color:#fff;font-size:12.5px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.admin-role{background:#fff7ed;color:#9a3412;border:1px solid rgba(246,135,42,.55);font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.admin-player-gmail{margin:0;color:var(--muted);font-size:.92rem;overflow-wrap:anywhere}
+.admin-fee-badge{flex:none;font-size:12.5px;padding:6px 12px;white-space:nowrap}
+.admin-player-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 0}
+.admin-player-facts>div{background:var(--page);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
+.admin-player-facts .admin-fact-wide{grid-column:span 2}
+.admin-player-facts dt{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 2px}
+.admin-player-facts dd{margin:0;font-weight:700;color:var(--navy);overflow-wrap:anywhere}
+.admin-utr{font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.admin-player-proof{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.admin-proof-copy,.admin-proof-mail{border:1px dashed rgba(246,135,42,.65);background:#fffaf3;border-radius:10px;padding:10px 12px;min-width:0}
+.admin-proof-mail{border-style:solid;border-color:var(--line);background:#fff}
+.admin-proof-label{display:block;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.admin-proof-link{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;color:var(--orange-hover)}
+.admin-proof-link:hover{text-decoration:underline}
+.admin-proof-link .payment-copy-thumb{width:56px;height:56px;flex:none;object-fit:cover;border-radius:9px;border:1px solid var(--line);background:#fff}
+.admin-mail-time{display:block;margin-top:5px;font-size:12px;overflow-wrap:anywhere}
+.admin-player-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.admin-player-actions form{margin:0}
+.admin-player-actions .btn{min-height:44px;border-radius:10px;white-space:nowrap}
+.btn-approve{background:linear-gradient(135deg,#059669,#047857);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(4,120,87,.32)}
+.btn-approve:hover{background:#047857;border-color:transparent;color:#fff}
+.btn-reject{background:#fff;border-color:#b91c1c;color:#b91c1c}
+.btn-reject:hover{background:#fef2f2;border-color:#991b1b;color:#991b1b}
+@media(max-width:900px){.admin-player-grid{grid-template-columns:1fr}}
+@media(max-width:560px){
+ .admin-player-card{padding:15px;border-radius:14px}
+ .admin-player-top{flex-wrap:wrap}
+ .admin-player-photo{width:64px;height:64px}
+ .admin-fee-badge{order:3}
+ .admin-player-proof{grid-template-columns:1fr}
+ .admin-player-actions .btn{flex:1 1 auto}
+ .admin-player-actions form{flex:1 1 auto;display:flex}
+ .admin-player-actions form .btn{flex:1}
+ .admin-total-chip{padding:8px 16px}
+}

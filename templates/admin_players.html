@@ -1,8 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Registered Players · Admin{% endblock %}
+{% macro initials(name) -%}
+{%- set parts = name.split() -%}
+{%- if parts|length > 1 -%}{{ parts[0][0]|upper }}{{ parts[-1][0]|upper }}
+{%- elif parts -%}{{ parts[0][:2]|upper }}
+{%- else -%}?{%- endif -%}
+{%- endmacro %}
 {% block content %}
-<h1>Admin — Registered Players</h1>
-<p class="big">Total registered: {{ total }}</p>
+<div class="admin-players-head">
+  <div>
+    <h1>Admin — Registered Players</h1>
+    <p class="admin-players-sub">Check each player's payment copy and UTR, then approve to add them to the Players Pool.</p>
+  </div>
+  <div class="admin-total-chip"><b>{{ total }}</b><span>Total registered</span></div>
+</div>
 <section class="fee-summary" aria-label="Entry fee payment summary">
   <h2>Entry Fee Payments — who has paid</h2>
   <div class="fee-summary-grid">
@@ -20,24 +31,97 @@
     <a href="{{ url_for('admin_registered_players', fee='rejected') }}" class="{% if fee_filter == 'rejected' %}active{% endif %}">Rejected ({{ counts.rejected }})</a>
   </nav>
 </section>
-<p class="muted">Every registration from the separate Register page appears here.
-   Entry fee: <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
-   New players scan the exact-amount UPI QR scanner, upload the
-   <strong>payment copy</strong> and enter their 12-digit UTR — status stays
-   <strong>Paid - waiting admin approval</strong>, not in the Players Pool.
-   Check the payment copy, UTR and amount, then click <strong>Approve</strong>:
-   only then the player is verified, enters the Players Pool and gets the
-   confirmation mail. <strong>Reject</strong> if payment copy/UTR is wrong
-   or money was not received (not-verified mail; player can register again
-   with the same USN and re-upload). Every verified player is sent a confirmation
-   mail, and the admin can <strong>resend the confirmation mail anytime</strong>
-   from the Confirmation mail column — whether it was already sent or it
-   failed ("Mail not sent"). Only entry-fee-verified players enter the
-   auction pool.</p>
+<p class="muted admin-players-note">Entry fee:
+   <strong>{% if fee_amount %}{{ fee_amount }}{% else %}amount to be confirmed{% endif %}</strong>.
+   Players scan the exact-amount UPI QR, upload the <strong>payment copy</strong>
+   and enter their 12-digit UTR. Only after you click <strong>Approve</strong>
+   is a player verified, added to the Players Pool and sent the confirmation
+   mail. <strong>Reject</strong> if the payment copy/UTR is wrong or money was
+   not received — the player gets a not-verified mail and can register again
+   with the same USN. You can <strong>resend the confirmation mail anytime</strong>
+   for a verified player.</p>
 {% if players %}
+<div class="admin-player-grid">
+{% for p in players %}
+<article class="admin-player-card fee-card-{{ p.fee_status }}">
+  <div class="admin-player-top">
+    {% if p.photo %}<img class="admin-player-photo" src="{{ photo_url(p.photo) }}" alt="Photo of {{ p.name }}">
+    {% else %}<span class="admin-player-photo admin-player-initials" aria-hidden="true">{{ initials(p.name) }}</span>{% endif %}
+    <div class="admin-player-id">
+      <h2 class="admin-player-name">{{ p.name }}</h2>
+      <p class="admin-player-meta"><span class="admin-usn">{{ p.usn }}</span><span class="admin-role">{{ p.role }}</span></p>
+      <p class="admin-player-gmail">{{ p.gmail }}</p>
+    </div>
+    <span class="badge admin-fee-badge fee-{{ p.fee_status }}">
+      {% if p.fee_status == 'verified' %}✓ Verified
+      {% elif p.fee_status == 'paid_pending_verification' %}Waiting admin approval
+      {% elif p.fee_status == 'rejected' %}✕ Rejected
+      {% else %}Pending (not paid){% endif %}</span>
+  </div>
+
+  <dl class="admin-player-facts">
+    <div><dt>Base price</dt><dd>{{ p.base_price }} pts</dd></div>
+    <div><dt>Entry fee</dt><dd>{% if p.fee_amount_snapshot %}₹{{ '{:,.0f}'.format(p.fee_amount_snapshot) if p.fee_amount_snapshot == p.fee_amount_snapshot|int else '{:,.2f}'.format(p.fee_amount_snapshot) }}{% else %}—{% endif %}</dd></div>
+    <div class="admin-fact-wide"><dt>UTR / Payment ID</dt><dd class="admin-utr">{{ p.fee_txn_ref or '—' }}</dd></div>
+    {% if p.fee_status == 'verified' %}
+    <div class="admin-fact-wide"><dt>Verified by</dt><dd>{% if p.fee_verification_method == 'utr_auto' %}Auto-verified on UTR (legacy){% elif p.fee_verification_method == 'razorpay' %}Razorpay{% elif p.fee_verification_method == 'admin' %}Admin approved{% else %}Verified{% endif %}</dd></div>
+    {% endif %}
+    {% if p.fee_paid_at %}<div class="admin-fact-wide"><dt>Paid at:</dt><dd>{{ p.fee_paid_at }}</dd></div>{% endif %}
+    {% if p.fee_verified_at %}<div class="admin-fact-wide"><dt>Verified at:</dt><dd>{{ p.fee_verified_at }}</dd></div>{% endif %}
+  </dl>
+
+  <div class="admin-player-proof">
+    <div class="admin-proof-copy">
+      <span class="admin-proof-label">Payment copy</span>
+      {% if p.payment_copy %}
+      <a class="admin-proof-link" href="{{ photo_url(p.payment_copy) }}" target="_blank" rel="noopener" title="Open full payment copy">
+        <img class="payment-copy-thumb" src="{{ photo_url(p.payment_copy) }}" alt="Payment copy of {{ p.name }}">
+        <span>View payment copy</span>
+      </a>
+      {% else %}<span class="muted">No payment copy</span>{% endif %}
+    </div>
+    <div class="admin-proof-mail">
+      <span class="admin-proof-label">Confirmation mail</span>
+      {% if p.fee_status == 'verified' %}
+        {% if p.confirmation_mail_sent %}<span class="badge fee-verified">Mail sent</span>
+          {% if p.confirmation_mail_sent_at %}<small class="muted admin-mail-time">{{ p.confirmation_mail_sent_at }}</small>{% endif %}
+        {% else %}<span class="badge fee-rejected">Mail not sent</span>{% endif %}
+      {% else %}<span class="muted">Sent when admin approves</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="admin-player-actions">
+    {% if p.fee_status != 'verified' %}
+    <form method="post" action="{{ url_for('admin_fee_decision', player_id=p.id, action='verify') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-small btn-approve" type="submit">Approve</button></form>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin_fee_decision', player_id=p.id, action='reject') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-small btn-reject" type="submit">Reject</button></form>
+    {% if p.fee_status == 'verified' %}
+    <form method="post" action="{{ url_for('admin_resend_confirmation_mail', player_id=p.id) }}"
+          data-player-name="{{ p.name }}" data-player-gmail="{{ p.gmail }}"
+          onsubmit="return confirm('Resend confirmation mail to ' + this.dataset.playerName + ' (' + this.dataset.playerGmail + ')?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-small btn-navy" type="submit">Resend confirmation mail</button></form>
+    {% else %}
+    <button class="btn btn-small" type="button" disabled title="Player is not verified yet">Resend confirmation mail</button>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin_delete_player', player_id=p.id) }}"
+          data-player-name="{{ p.name }}"
+          onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' permanently from the database? This cannot be undone.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm_delete" value="1">
+      <button class="btn btn-small btn-danger" type="submit">Delete</button></form>
+  </div>
+</article>
+{% endfor %}
+</div>
+
 <section class="card danger-zone">
   <h2>Delete players</h2>
-  <p class="muted">Delete one player with the Delete button in their row, or
+  <p class="muted">Delete one player with the Delete button on their card, or
      delete <strong>all {{ total }} registered players</strong> for a clean
      start. Deleting permanently removes the player from the database, along
      with their bids, room entries, results and uploaded photos — the same
@@ -51,50 +135,5 @@
     <button class="btn btn-danger" type="submit">Delete All Players</button>
   </form>
 </section>
-{% endif %}
-{% if players %}
-<div class="table-wrap"><table>
-<tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Entry fee status</th><th>Entry fee amount</th><th>UTR / Razorpay payment ID</th><th>Payment copy</th><th>Approve payment</th><th>Confirmation mail</th><th>Delete player</th></tr>
-{% for p in players %}
-<tr><td>{% if p.photo %}<img class="thumb" src="{{ photo_url(p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
-<td><strong>{{ p.name }}</strong></td>
-<td>{{ p.usn }}</td><td>{{ p.gmail }}</td><td>{{ p.role }}</td><td>{{ p.base_price }}</td>
-<td><span class="badge fee-{{ p.fee_status }}">
-  {% if p.fee_status == 'verified' %}{% if p.fee_verification_method == 'utr_auto' %}Verified (legacy auto-verified on UTR){% elif p.fee_verification_method == 'razorpay' %}Verified (Razorpay){% elif p.fee_verification_method == 'admin' %}Verified (admin approved){% else %}Verified{% endif %}
-  {% elif p.fee_status == 'paid_pending_verification' %}Paid - waiting admin approval
-  {% elif p.fee_status == 'rejected' %}Rejected
-  {% else %}Pending (not paid){% endif %}</span>
-  {% if p.fee_paid_at %}<br><small class="muted">Paid at: {{ p.fee_paid_at }}</small>{% endif %}
-  {% if p.fee_verified_at %}<br><small class="muted">Verified at: {{ p.fee_verified_at }}</small>{% endif %}</td>
-<td>{% if p.fee_amount_snapshot %}₹{{ '{:,.0f}'.format(p.fee_amount_snapshot) if p.fee_amount_snapshot == p.fee_amount_snapshot|int else '{:,.2f}'.format(p.fee_amount_snapshot) }}{% else %}—{% endif %}</td>
-<td>{{ p.fee_txn_ref or '—' }}</td>
-<td>{% if p.payment_copy %}<a href="{{ photo_url(p.payment_copy) }}" target="_blank" rel="noopener" title="Open full payment copy"><img class="thumb payment-copy-thumb" src="{{ photo_url(p.payment_copy) }}" alt="Payment copy of {{ p.name }}"></a><br><small><a href="{{ photo_url(p.payment_copy) }}" target="_blank" rel="noopener">View payment copy</a></small>{% else %}<span class="muted">No payment copy</span>{% endif %}</td>
-<td><div class="fee-actions">
-  {% if p.fee_status != 'verified' %}
-  <form method="post" action="{{ url_for('admin_fee_decision', player_id=p.id, action='verify') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="btn btn-small btn-navy" type="submit">Approve</button></form>
-  {% endif %}
-  <form method="post" action="{{ url_for('admin_fee_decision', player_id=p.id, action='reject') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="btn btn-small" type="submit">Reject</button></form>
-</div></td>
-<td>{% if p.fee_status == 'verified' %}
-  {% if p.confirmation_mail_sent %}<span class="badge fee-verified">Mail sent</span>{% if p.confirmation_mail_sent_at %}<br><small class="muted">{{ p.confirmation_mail_sent_at }}</small>{% endif %}
-  {% else %}<span class="badge fee-rejected">Mail not sent</span>{% endif %}
-  <form method="post" action="{{ url_for('admin_resend_confirmation_mail', player_id=p.id) }}"
-        data-player-name="{{ p.name }}" data-player-gmail="{{ p.gmail }}"
-        onsubmit="return confirm('Resend confirmation mail to ' + this.dataset.playerName + ' (' + this.dataset.playerGmail + ')?');">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="btn btn-small btn-navy" type="submit">Resend confirmation mail</button></form>
-  {% else %}<span class="muted">Sent when admin approves</span><br>
-  <button class="btn btn-small" type="button" disabled title="Player is not verified yet">Resend confirmation mail</button>{% endif %}</td>
-<td><form method="post" action="{{ url_for('admin_delete_player', player_id=p.id) }}"
-      data-player-name="{{ p.name }}"
-      onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' permanently from the database? This cannot be undone.');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="confirm_delete" value="1">
-  <button class="btn btn-small btn-danger" type="submit">Delete</button></form></td></tr>
-{% endfor %}</table></div>
 {% elif total %}<p class="muted">No players in this entry fee status.</p>{% else %}<p class="muted">No players registered yet.</p>{% endif %}
 {% endblock %}

@@ -204,7 +204,7 @@ r = login(c, "admin", "admin123")
 check("admin login", b"Admin Dashboard" in r.data)
 r = c.get("/admin/registered-players")
 check("admin sees registered players + total + photo",
-      b"Total registered: 3" in r.data and b"Test One" in r.data and b"/uploads/" in r.data
+      b"<b>3</b><span>Total registered</span>" in r.data and b"Test One" in r.data and b"/uploads/" in r.data
       and b"Pending" in r.data)
 for pid in (1, 2, 3):
     r = post(c, f"/admin/players/{pid}/fee/verify")
@@ -399,7 +399,7 @@ r = post(b, "/register-player",
 check("branch POST register blocked, no player created",
       b"Department accounts cannot register as players" in r.data
       and b"Dept Fake" not in c.get("/admin/registered-players").data
-      and b"Total registered: 3" in c.get("/admin/registered-players").data)
+      and b"<b>3</b><span>Total registered</span>" in c.get("/admin/registered-players").data)
 r = b.get("/")
 check("branch home has bidding CTA, no register CTA",
       b"Go to Auctions to Bid" in r.data and b"Register for Auction" not in r.data
@@ -518,7 +518,7 @@ r = post(guest, "/register-player",
           "role": "Bowler"})
 check("registration without payment is rejected",
       b"not complete without payment" in r.data
-      and b"Total registered: 4" not in c.get("/admin/registered-players").data)
+      and b"<b>4</b><span>Total registered</span>" not in c.get("/admin/registered-players").data)
 for _bad_utr in ("12345678901", "1234567890123", "UTR123456789", "12345abc9012"):
     r = post(guest, "/register-player",
              {"name": "Test Four", "usn": "1NC24CS004",
@@ -601,7 +601,7 @@ check("branch and guest cannot approve payment",
 r = post(c, f"/admin/players/{_snap['id']}/fee/verify")
 check("admin approve -> verified and in Players Pool + home count",
       b"Payment approved and verified" in r.data
-      and b"Verified (admin approved)" in r.data
+      and b"Admin approved" in r.data and b"admin-player-card" in r.data
       and b"Test Four" in c.get("/players").data
       and b"<b>4</b><span>REGISTERED PLAYERS</span>" in c.get("/").data)
 post(guest, "/register-player",
@@ -620,7 +620,7 @@ r = post(guest, "/register-player",
           "fee_txn_ref": "987654321099", "fee_confirmed": "yes"})
 check("rejected player re-registers same USN, waiting approval again",
       b"waiting admin approval" in r.data
-      and b"Total registered: 5" in c.get("/admin/registered-players").data
+      and b"<b>5</b><span>Total registered</span>" in c.get("/admin/registered-players").data
       and b"Test Five" not in c.get("/players").data)
 r = post(c, "/admin/players/5/fee/reject")
 check("admin rejects re-uploaded payment again",
@@ -648,7 +648,7 @@ check("admin rejects again after legacy approve",
 # Stop control on a fresh room; player pool contains only real registrations
 r = c.get("/admin/registered-players")
 check("registered players are only real registrations (no sample players)",
-      b"Total registered: 5" in r.data and b"Test One" in r.data)
+      b"<b>5</b><span>Total registered</span>" in r.data and b"Test One" in r.data)
 post(c, "/admin/rooms", {"name": "Stop Test", "purse": "5000", "rules_text": ""})
 post(c, "/admin/rooms/2/start")
 post(c, "/admin/rooms/2/open-bidding")
@@ -663,15 +663,15 @@ guest = auction.app.test_client()
 r = post(guest, "/admin/players/delete-all", {"confirm_delete": "1"})
 check("guest cannot delete all players (login required)",
       b"Please log in first" in r.data
-      and b"Total registered: 5" in c.get("/admin/registered-players").data)
+      and b"<b>5</b><span>Total registered</span>" in c.get("/admin/registered-players").data)
 r = post(c, "/admin/players/5/delete")
 check("delete without confirmation does nothing",
       b"confirmation is required" in r.data
-      and b"Total registered: 5" in c.get("/admin/registered-players").data)
+      and b"<b>5</b><span>Total registered</span>" in c.get("/admin/registered-players").data)
 r = post(c, "/admin/players/5/delete", {"confirm_delete": "1"})
 check("admin deletes one player completely",
       b"deleted completely from the database" in r.data
-      and b"Total registered: 4" in r.data
+      and b"<b>4</b><span>Total registered</span>" in r.data
       and b"1NC24CS005" not in r.data)
 import sqlite3 as _del_sqlite3
 _del_db = _del_sqlite3.connect(os.environ["DATABASE_PATH"])
@@ -696,17 +696,17 @@ post(c, "/admin/rooms/3/open-bidding")
 r = post(c, "/admin/players/delete-all", {"confirm_delete": "1"})
 check("delete all blocked during live auction",
       b"is live" in r.data and b"Stop or finish" in r.data
-      and b"Total registered: 4" in c.get("/admin/registered-players").data)
+      and b"<b>4</b><span>Total registered</span>" in c.get("/admin/registered-players").data)
 r = post(c, "/admin/players/1/delete", {"confirm_delete": "1"})
 check("per-player delete blocked during live auction",
       b"is live" in r.data
-      and b"Total registered: 4" in c.get("/admin/registered-players").data)
+      and b"<b>4</b><span>Total registered</span>" in c.get("/admin/registered-players").data)
 post(c, "/admin/rooms/3/stop")
 r = post(c, "/admin/players/delete-all", {"confirm_delete": "1"})
 check("admin deletes all players after stopping auction",
       b"All 4 registered players deleted completely from the database"
       in r.data
-      and b"Total registered: 0" in r.data and b"Test One" not in r.data)
+      and b"<b>0</b><span>Total registered</span>" in r.data and b"Test One" not in r.data)
 _del_db = _del_sqlite3.connect(os.environ["DATABASE_PATH"])
 check("delete all empties players/bids/room_players tables in database",
       _del_db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 0
