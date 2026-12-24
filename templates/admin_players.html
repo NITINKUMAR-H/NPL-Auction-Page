@@ -47,7 +47,7 @@
 <div class="table-wrap"><table>
 <tr><th>Photo</th><th>Name</th><th>USN</th><th>Gmail</th><th>Role</th><th>Base price</th><th>Entry fee status</th><th>Entry fee amount</th><th>Transaction / reference ID (UTR)</th><th>Verify payment</th><th>Delete player</th></tr>
 {% for p in players %}
-<tr><td>{% if p.photo %}<img class="thumb" src="{{ url_for('uploaded_photo', filename=p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
+<tr><td>{% if p.photo %}<img class="thumb" src="{{ photo_url(p.photo) }}" alt="Photo of {{ p.name }}">{% endif %}</td>
 <td><strong>{{ p.name }}</strong></td>
 <td>{{ p.usn }}</td><td>{{ p.gmail }}</td><td>{{ p.role }}</td><td>{{ p.base_price }}</td>
 <td><span class="badge fee-{{ p.fee_status }}">

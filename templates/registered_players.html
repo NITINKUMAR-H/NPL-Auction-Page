@@ -42,13 +42,13 @@
           data-registered-on="{{ p.registered_on }}"
           data-base-price="{{ p.base_price }}"
           data-initials="{{ p.initials }}"
-          {% if p.photo %}data-photo="{{ url_for('uploaded_photo', filename=p.photo) }}"{% endif %}
+          {% if p.photo %}data-photo="{{ photo_url(p.photo) }}"{% endif %}
           {% if p.sold_branch %}data-sold-branch="{{ p.sold_branch }}"
           data-sold-amount="{{ p.sold_amount }}"
           data-sold-room="{{ p.sold_room }}"{% endif %}
           {% if is_admin %}data-gmail="{{ p.gmail }}"{% endif %}>
     {% if p.photo %}
-    <img class="player-tile-photo" src="{{ url_for('uploaded_photo', filename=p.photo) }}"
+    <img class="player-tile-photo" src="{{ photo_url(p.photo) }}"
          alt="Photo of {{ p.name }}">
     {% else %}
     <span class="player-tile-photo player-tile-initials" aria-hidden="true">{{ p.initials }}</span>

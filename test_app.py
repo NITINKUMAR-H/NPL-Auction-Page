@@ -6,6 +6,9 @@ import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="college-auction-test-")
 os.environ.pop("DATABASE_URL", None)  # tests always use throwaway SQLite
+for _k in ("CLOUDINARY_URL", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY",
+           "CLOUDINARY_API_SECRET"):
+    os.environ.pop(_k, None)  # tests use local photos unless mocked
 os.environ["DATABASE_PATH"] = os.path.join(_tmp, "test.db")
 os.environ["INSTANCE_DIR"] = _tmp
 
@@ -832,5 +835,120 @@ check("postgres: DATABASE_URL parsing (scheme + Neon sslmode)",
       == "postgresql://u:p@host/db?sslmode=require")
 check("postgres: sqlite fallback when DATABASE_URL unset",
       auction.USE_POSTGRES is False)
+
+
+# Cloudinary photo storage: config detection, display URL, mocked upload.
+# No real Cloudinary account is touched; the HTTP opener is faked.
+check("cloudinary: unconfigured by default (local photos)",
+      auction.cloudinary_config({}) is None
+      and auction.cloudinary_config() is None)
+check("cloudinary: CLOUDINARY_URL parsed",
+      auction.cloudinary_config(
+          {"CLOUDINARY_URL": "cloudinary://mykey:mysecret@mycloud"})
+      == {"cloud_name": "mycloud", "api_key": "mykey",
+          "api_secret": "mysecret"})
+check("cloudinary: separate env vars parsed, partial config rejected",
+      auction.cloudinary_config({"CLOUDINARY_CLOUD_NAME": "c",
+                                 "CLOUDINARY_API_KEY": "k",
+                                 "CLOUDINARY_API_SECRET": "s"})
+      == {"cloud_name": "c", "api_key": "k", "api_secret": "s"}
+      and auction.cloudinary_config({"CLOUDINARY_CLOUD_NAME": "c"}) is None
+      and auction.cloudinary_config(
+          {"CLOUDINARY_URL": "https://example.com"}) is None)
+with auction.app.test_request_context():
+    check("cloudinary: photo_url http as-is, local filename, empty",
+          auction.photo_url("https://res.cloudinary.com/c/image/upload/v1/"
+                            "npl-players/abc.jpg")
+          == "https://res.cloudinary.com/c/image/upload/v1/npl-players/abc.jpg"
+          and auction.photo_url("abc123.png") == "/uploads/abc123.png"
+          and auction.photo_url("") == "")
+check("cloudinary: public_id derived from delivery URL",
+      auction.cloudinary_public_id_from_url(
+          "https://res.cloudinary.com/c/image/upload/v123/npl-players/abc.jpg")
+      == "npl-players/abc"
+      and auction.cloudinary_public_id_from_url("abc123.png") == "")
+
+
+class _FakeCloudResp:
+    def __init__(self, payload):
+        self._payload = payload
+    def read(self):
+        return self._payload
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+
+_cloud_calls = []
+def _fake_cloud_opener(req, timeout=None):
+    _cloud_calls.append((req.full_url, req.data))
+    if req.full_url.endswith("/image/destroy"):
+        return _FakeCloudResp(b'{"result": "ok"}')
+    return _FakeCloudResp(
+        b'{"secure_url": "https://res.cloudinary.com/mycloud/image/upload/'
+        b'v1/npl-players/xyz.jpg", "public_id": "npl-players/xyz"}')
+
+
+_cfg = {"cloud_name": "mycloud", "api_key": "mykey", "api_secret": "mysecret"}
+_url, _pid = auction.cloudinary_upload(PNG, "p.png", "image/png",
+                                      config=_cfg, opener=_fake_cloud_opener)
+check("cloudinary: mocked signed upload returns secure_url + public_id",
+      _url.endswith("/npl-players/xyz.jpg") and _pid == "npl-players/xyz"
+      and _cloud_calls[-1][0]
+      == "https://api.cloudinary.com/v1_1/mycloud/image/upload"
+      and b"npl-players/" in _cloud_calls[-1][1]
+      and b'name="signature"' in _cloud_calls[-1][1]
+      and b'name="api_key"' in _cloud_calls[-1][1]
+      and PNG in _cloud_calls[-1][1])
+check("cloudinary: mocked destroy ok, unconfigured destroy is no-op",
+      auction.cloudinary_destroy("npl-players/xyz", config=_cfg,
+                                 opener=_fake_cloud_opener) is True
+      and _cloud_calls[-1][0].endswith("/image/destroy")
+      and auction.cloudinary_destroy("npl-players/xyz", config=None) is False)
+
+# Registration with Cloudinary configured (upload mocked): DB stores the
+# secure_url + public_id, pages display the URL, delete destroys the asset.
+_real_cfg, _real_up, _real_destroy = (auction.cloudinary_config,
+                                      auction.cloudinary_upload,
+                                      auction.cloudinary_destroy)
+_destroyed = []
+auction.cloudinary_config = lambda env=None: _cfg
+auction.cloudinary_upload = lambda data, fn, ct="image/jpeg", **kw: (
+    "https://res.cloudinary.com/mycloud/image/upload/v1/npl-players/reg1.jpg",
+    "npl-players/reg1")
+auction.cloudinary_destroy = lambda pid, **kw: _destroyed.append(pid) or True
+try:
+    _cg = auction.app.test_client()
+    r = post(_cg, "/register-player",
+             {"name": "Cloud Test", "usn": "1NC24CS777",
+              "gmail": "cloudtest@gmail.com", "role": "Bowler",
+              "fee_txn_ref": "UTR777000111", "fee_confirmed": "yes",
+              "photo": (io.BytesIO(PNG), "cloud.png")},
+             content_type="multipart/form-data")
+    check("cloudinary: registration with photo succeeds via Cloudinary",
+          b"Registration saved" in r.data)
+    with auction.app.app_context():
+        _row = auction.get_db().execute(
+            "SELECT id, photo, photo_public_id FROM players WHERE usn=?",
+            ("1NC24CS777",)).fetchone()
+    check("cloudinary: DB stores secure_url + public_id",
+          _row["photo"].startswith("https://res.cloudinary.com/")
+          and _row["photo_public_id"] == "npl-players/reg1")
+    _ca = auction.app.test_client()
+    login(_ca, "admin", "admin123")
+    r = _ca.get("/admin/registered-players")
+    check("cloudinary: admin page displays Cloudinary photo URL",
+          b"res.cloudinary.com/mycloud/image/upload/v1/npl-players/reg1.jpg"
+          in r.data)
+    r = post(_ca, f"/admin/players/{_row['id']}/delete",
+             {"confirm_delete": "1"})
+    check("cloudinary: deleting player destroys Cloudinary asset",
+          _destroyed == ["npl-players/reg1"]
+          and b"Cloud Test" not in _ca.get("/admin/registered-players").data)
+finally:
+    auction.cloudinary_config = _real_cfg
+    auction.cloudinary_upload = _real_up
+    auction.cloudinary_destroy = _real_destroy
 
 print(f"\nALL {len(passed)} CHECKS PASSED")

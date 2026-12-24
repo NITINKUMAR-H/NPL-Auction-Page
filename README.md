@@ -249,8 +249,9 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 
 > **Warning — free plan data resets:** Render's **free** plan has **no
 > persistent disk**. With `DATABASE_URL` set (Neon PostgreSQL, below) the
-> **database survives** restarts/redeploys, but uploaded player **photos are
-> still ephemeral** until object storage (e.g. Cloudinary) is connected.
+> **database survives** restarts/redeploys, and with `CLOUDINARY_URL` set
+> (Cloudinary, below) uploaded player **photos survive** too. Without
+> `CLOUDINARY_URL` photos are saved locally and reset on restart/redeploy.
 > Without `DATABASE_URL` the app uses a local SQLite file that resets on
 > every restart/redeploy. The free service also sleeps when idle (first
 > open after sleep takes ~a minute).
@@ -276,8 +277,31 @@ environment variable. Local runs without it keep using SQLite.
    (the old ephemeral SQLite data does not carry over).
 
 Notes: Neon free compute sleeps when idle and wakes on the next query
-(the app retries the first connection once). Player photos still reset
-on Render free until Cloudinary/object storage is connected.
+(the app retries the first connection once).
+
+### Player photos (Cloudinary) — permanent photos
+
+Player photos uploaded at registration are stored on **Cloudinary** when it
+is configured, so they survive Render restarts/redeploys. The database keeps
+the Cloudinary `secure_url` (plus its `public_id`, so deleting a player also
+deletes the photo). Without Cloudinary, photos save to the local uploads
+folder exactly as before (local dev).
+
+1. Create a free account at **cloudinary.com**.
+2. On the Cloudinary dashboard, copy the **API Environment variable**
+   (`CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>`).
+3. In Render → your service → **Environment**, add `CLOUDINARY_URL` with
+   that value (the part after `CLOUDINARY_URL=`). Save — Render redeploys.
+   **Never paste it in chat or commit it to GitHub** (it contains the API
+   secret). Alternatively set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`
+   and `CLOUDINARY_API_SECRET` separately.
+4. Register a test player with a photo and check the photo shows on the
+   Players page; it is stored in the `npl-players` folder in Cloudinary.
+
+Photos uploaded before Cloudinary was connected were local files; on Render
+free those are already gone after a restart, so affected players must
+re-register (or admin deletes and they register again) to get a permanent
+photo.
 
 ### Confirmation email (Brevo) — player gets a mail on registering
 

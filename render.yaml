@@ -6,8 +6,8 @@
 # string) in Render -> Environment so players/rooms/bids/results survive
 # restarts and redeploys. Without it the app falls back to a local SQLite
 # file, which on the FREE plan is EPHEMERAL and resets on restart/redeploy.
-# Uploaded player photos are still ephemeral on the free plan until object
-# storage (e.g. Cloudinary) is connected.
+# Uploaded player photos are ephemeral on the free plan until CLOUDINARY_URL
+# is set below (Cloudinary photo storage, see README).
 services:
   - type: web
     name: nagarjuna-premier-league
@@ -40,6 +40,11 @@ services:
       # "Database (Neon PostgreSQL)"). Paste it in Render -> Environment;
       # never commit it to GitHub or send it in chat.
       - key: DATABASE_URL
+        sync: false
+      # Cloudinary player-photo storage (see README "Player photos
+      # (Cloudinary)"). Paste the CLOUDINARY_URL from the Cloudinary
+      # dashboard in Render -> Environment; never commit it to GitHub.
+      - key: CLOUDINARY_URL
         sync: false
       - key: BREVO_API_KEY
         sync: false

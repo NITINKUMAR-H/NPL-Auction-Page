@@ -9,7 +9,7 @@
 
 {% macro thumb(p, cls='auction-thumb') %}
   {% if p.photo %}
-    <img class="{{ cls }}" src="{{ url_for('uploaded_photo', filename=p.photo) }}"
+    <img class="{{ cls }}" src="{{ photo_url(p.photo) }}"
          alt="Photo of {{ p.name }}">
   {% else %}
     <span class="{{ cls }} auction-thumb-initials" aria-hidden="true">{{ initials(p.name) }}</span>
@@ -118,7 +118,7 @@
         <div class="stage-photo-wrap" id="stage-photo-wrap">
           {% if cur.photo %}
             <img class="stage-photo" id="stage-photo"
-                 src="{{ url_for('uploaded_photo', filename=cur.photo) }}"
+                 src="{{ photo_url(cur.photo) }}"
                  alt="Photo of {{ cur.name }}">
           {% else %}
             <span class="stage-photo stage-initials" id="stage-initials"

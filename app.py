@@ -9,12 +9,14 @@ Database : PostgreSQL (Neon) when DATABASE_URL is set, else SQLite
 Run:  python app.py   then open http://127.0.0.1:5000
 See README.md for default logins and how to change fee / rules / purse.
 """
+import hashlib
 import html as html_lib
 import json
 import os
 import re
 import smtplib
 import urllib.error
+import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 import secrets
@@ -32,8 +34,9 @@ from werkzeug.utils import secure_filename
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # DATA_DIR / INSTANCE_DIR point at the writable data folder. On Render with a
 # persistent disk, set DATA_DIR to the disk mount path (e.g. /var/data) so the
-# SQLite database and uploaded photos survive restarts. On Render's free plan
-# there is no persistent disk, so this folder is ephemeral (see README).
+# SQLite database survives restarts. On Render's free plan there is no
+# persistent disk, so this folder is ephemeral: production uses Neon
+# PostgreSQL (DATABASE_URL) + Cloudinary photos (CLOUDINARY_URL), see README.
 INSTANCE_DIR = (os.environ.get("INSTANCE_DIR") or os.environ.get("DATA_DIR")
                 or os.path.join(BASE_DIR, "instance"))
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join(INSTANCE_DIR, "uploads"))
@@ -274,6 +277,7 @@ CREATE TABLE IF NOT EXISTS players (
     usn TEXT UNIQUE NOT NULL,
     gmail TEXT NOT NULL,
     photo TEXT NOT NULL DEFAULT '',
+    photo_public_id TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'Other',
     base_price INTEGER NOT NULL DEFAULT 100,
     fee_paid INTEGER NOT NULL DEFAULT 0,
@@ -346,6 +350,8 @@ def init_db():
         + ("DOUBLE PRECISION" if db.is_postgres else "REAL"),
         "fee_txn_ref": "ALTER TABLE players ADD COLUMN fee_txn_ref TEXT NOT NULL DEFAULT ''",
         "fee_paid_at": "ALTER TABLE players ADD COLUMN fee_paid_at TEXT",
+        "photo_public_id": "ALTER TABLE players ADD COLUMN photo_public_id"
+        " TEXT NOT NULL DEFAULT ''",
     }
     for column, statement in migrations.items():
         if column not in player_columns:
@@ -824,6 +830,122 @@ def uploaded_photo(filename):
     return send_from_directory(UPLOAD_DIR, filename)
 
 
+
+# ------------------------------------------------------- player photo storage
+# Production (Render free) stores player photos on Cloudinary so they survive
+# restarts/redeploys: set CLOUDINARY_URL (cloudinary://key:secret@cloud_name)
+# OR CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET in
+# Render -> Environment. Without them photos save to the local uploads folder
+# exactly as before (local dev + tests). Signed REST upload via stdlib only,
+# so no extra dependency. The DB photo field holds the Cloudinary secure_url
+# (or the old local filename); photo_public_id holds the Cloudinary public_id
+# so the asset can be deleted with the player.
+CLOUDINARY_FOLDER = "npl-players"
+
+
+def cloudinary_config(env=None):
+    """{'cloud_name','api_key','api_secret'} when Cloudinary is configured."""
+    env = os.environ if env is None else env
+    url = (env.get("CLOUDINARY_URL") or "").strip()
+    if url:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme == "cloudinary" and parsed.hostname \
+                and parsed.username and parsed.password:
+            return {"cloud_name": parsed.hostname,
+                    "api_key": urllib.parse.unquote(parsed.username),
+                    "api_secret": urllib.parse.unquote(parsed.password)}
+        return None
+    cloud = (env.get("CLOUDINARY_CLOUD_NAME") or "").strip()
+    key = (env.get("CLOUDINARY_API_KEY") or "").strip()
+    secret = (env.get("CLOUDINARY_API_SECRET") or "").strip()
+    if cloud and key and secret:
+        return {"cloud_name": cloud, "api_key": key, "api_secret": secret}
+    return None
+
+
+def _cloudinary_signature(params, api_secret):
+    to_sign = "&".join(f"{k}={params[k]}" for k in sorted(params))
+    return hashlib.sha1((to_sign + api_secret).encode()).hexdigest()
+
+
+def _cloudinary_post(config, action, fields, file_part=None, opener=None):
+    """Signed multipart POST to the Cloudinary Upload API; returns JSON."""
+    boundary = "----npl" + secrets.token_hex(16)
+    body = b""
+    for name, value in fields.items():
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                 f'name="{name}"\r\n\r\n{value}\r\n').encode()
+    if file_part is not None:
+        filename, data, content_type = file_part
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                 f'name="file"; filename="{filename}"\r\n'
+                 f"Content-Type: {content_type}\r\n\r\n").encode()
+        body += data + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    url = (f"https://api.cloudinary.com/v1_1/{config['cloud_name']}"
+           f"/image/{action}")
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    open_url = opener or urllib.request.urlopen
+    with open_url(req, timeout=30) as resp:
+        return json.loads(resp.read().decode())
+
+
+def cloudinary_upload(data, filename, content_type="image/jpeg",
+                      config=None, opener=None):
+    """Upload photo bytes; returns (secure_url, public_id). Raises on failure."""
+    config = config or cloudinary_config()
+    if not config:
+        raise ValueError("Cloudinary is not configured")
+    public_id = f"{CLOUDINARY_FOLDER}/{secrets.token_hex(12)}"
+    params = {"public_id": public_id, "timestamp": str(int(time.time()))}
+    fields = {**params, "api_key": config["api_key"],
+              "signature": _cloudinary_signature(params, config["api_secret"])}
+    result = _cloudinary_post(config, "upload", fields,
+                              (filename, data, content_type), opener)
+    secure_url = result.get("secure_url") or result.get("url") or ""
+    if not secure_url:
+        raise ValueError("Cloudinary upload returned no URL")
+    return secure_url, result.get("public_id") or public_id
+
+
+def cloudinary_destroy(public_id, config=None, opener=None):
+    """Best-effort delete of a Cloudinary asset; never raises."""
+    config = config or cloudinary_config()
+    if not config or not public_id:
+        return False
+    try:
+        params = {"public_id": public_id, "timestamp": str(int(time.time()))}
+        fields = {**params, "api_key": config["api_key"],
+                  "signature": _cloudinary_signature(params,
+                                                     config["api_secret"])}
+        result = _cloudinary_post(config, "destroy", fields, None, opener)
+        return result.get("result") in ("ok", "not found")
+    except Exception:
+        app.logger.exception("Cloudinary delete failed for %s", public_id)
+        return False
+
+
+def cloudinary_public_id_from_url(url):
+    """Derive public_id from a Cloudinary delivery URL, else ''."""
+    match = re.search(r"/image/upload/(?:v\d+/)?(.+?)\.[A-Za-z0-9]+$",
+                      url or "")
+    return match.group(1) if match else ""
+
+
+def photo_url(photo):
+    """Display URL for a stored photo: Cloudinary URL as-is, else local file."""
+    photo = (photo or "").strip()
+    if not photo:
+        return ""
+    if photo.startswith(("http://", "https://")):
+        return photo
+    return url_for("uploaded_photo", filename=photo)
+
+
+app.jinja_env.globals["photo_url"] = photo_url
+
+
 # ------------------------------------------------- separate Register webpage
 @app.route("/register-player/check-usn")
 def register_check_usn():
@@ -919,25 +1041,45 @@ def register_player():
                 start_step=1 if detail_error else 2,
                 form={"name": name, "usn": usn, "gmail": gmail, "role": role,
                       "fee_txn_ref": txn_ref, "fee_confirmed": fee_confirmed})
+        photo_public_id = ""
         if photo_name:
-            os.makedirs(UPLOAD_DIR, exist_ok=True)
-            photo.save(os.path.join(UPLOAD_DIR, photo_name))
+            if cloudinary_config():
+                # Permanent storage: upload to Cloudinary, keep secure_url.
+                # A failed upload must not save a registration whose photo
+                # would vanish on the next restart, so ask to retry.
+                try:
+                    photo.seek(0)
+                    photo_name, photo_public_id = cloudinary_upload(
+                        photo.read(), photo_name,
+                        photo.mimetype or "image/jpeg")
+                except Exception:
+                    app.logger.exception("Cloudinary photo upload failed")
+                    flash("Photo upload failed. Please try registering "
+                          "again.", "error")
+                    return render_template(
+                        "register_player.html", roles=ROLES, start_step=1,
+                        form={"name": name, "usn": usn, "gmail": gmail,
+                              "role": role, "fee_txn_ref": txn_ref,
+                              "fee_confirmed": fee_confirmed})
+            else:
+                os.makedirs(UPLOAD_DIR, exist_ok=True)
+                photo.save(os.path.join(UPLOAD_DIR, photo_name))
         base_price = global_base_price(db)
         if fee["fee_amount_value"] > 0:
             db.execute(
-                "INSERT INTO players(name,usn,gmail,photo,role,base_price,fee_status,"
-                "fee_amount_snapshot,fee_txn_ref,fee_paid_at)"
-                " VALUES(?,?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
-                (name, usn, gmail, photo_name, role, base_price,
+                "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
+                "base_price,fee_status,fee_amount_snapshot,fee_txn_ref,fee_paid_at)"
+                " VALUES(?,?,?,?,?,?,?,'paid_pending_verification',?,?,datetime('now'))",
+                (name, usn, gmail, photo_name, photo_public_id, role, base_price,
                  fee["fee_amount_value"], txn_ref))
             message = ("Registration saved. Your fee payment has been submitted "
                        "and is pending admin verification. You will enter the "
                        "auction pool after the admin verifies your payment.")
         else:
             db.execute(
-                "INSERT INTO players(name,usn,gmail,photo,role,base_price,fee_status)"
-                " VALUES(?,?,?,?,?,?,'pending')",
-                (name, usn, gmail, photo_name, role, base_price))
+                "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
+                "base_price,fee_status) VALUES(?,?,?,?,?,?,?,'pending')",
+                (name, usn, gmail, photo_name, photo_public_id, role, base_price))
             message = ("Registration saved. The registration fee amount is to "
                        "be confirmed by the admin, so your fee status is pending. "
                        "You will enter the auction pool after fee verification.")
@@ -1066,8 +1208,7 @@ def api_state(room_id):
         for r in rows:
             item = {"name": r["name"], "usn": r["usn"], "role": r["role"],
                     "base_price": r["base_price"],
-                    "photo": url_for("uploaded_photo", filename=r["photo"])
-                    if r["photo"] else ""}
+                    "photo": photo_url(r["photo"])}
             if sold:
                 item.update({"branch": r["sold_branch"], "amount": r["sold_amount"]})
             out.append(item)
@@ -1076,7 +1217,7 @@ def api_state(room_id):
         "status": room["status"], "phase": room["phase"],
         "current": ({"id": cur["id"], "name": cur["name"], "usn": cur["usn"],
                      "role": cur["role"], "base_price": cur["base_price"],
-                     "photo": url_for("uploaded_photo", filename=cur["photo"]) if cur["photo"] else ""}
+                     "photo": photo_url(cur["photo"])}
                     if cur else None),
         "current_bid": room["current_bid"], "leading_branch": state["leading_branch"],
         "upcoming": slim(state["upcoming"]), "sold": slim(state["sold"], sold=True),
@@ -1272,9 +1413,9 @@ def _delete_players(db, player_ids):
     if not player_ids:
         return 0
     marks = ",".join("?" * len(player_ids))
-    photos = [row["photo"] for row in db.execute(
-        f"SELECT photo FROM players WHERE id IN ({marks})", player_ids)
-        if row["photo"]]
+    photos = [(row["photo"], row["photo_public_id"]) for row in db.execute(
+        f"SELECT photo, photo_public_id FROM players WHERE id IN ({marks})",
+        player_ids) if row["photo"]]
     for row in db.execute(
             f"SELECT room_id, sold_to_branch_id, sold_amount FROM room_players"
             f" WHERE player_id IN ({marks}) AND status='sold'"
@@ -1298,8 +1439,14 @@ def _delete_players(db, player_ids):
                player_ids)
     cur = db.execute(f"DELETE FROM players WHERE id IN ({marks})", player_ids)
     db.commit()
-    for photo in photos:
-        # Only ever unlink a plain filename inside the uploads folder.
+    for photo, public_id in photos:
+        # Cloudinary photo: delete the remote asset (best effort; a failure
+        # never blocks the player deletion already committed above).
+        public_id = public_id or cloudinary_public_id_from_url(photo)
+        if public_id:
+            cloudinary_destroy(public_id)
+            continue
+        # Local photo: only ever unlink a plain filename in the uploads folder.
         name = os.path.basename(photo)
         if name and name == photo:
             try:
