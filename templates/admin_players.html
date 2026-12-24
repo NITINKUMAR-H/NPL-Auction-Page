@@ -29,8 +29,9 @@
    later:</strong> if a UTR is fake or money was not received, click Reject
    (removes from pool + mail) or Delete. Verify button remains only for
    legacy paid-pending rows. Every verified player is sent a confirmation
-   mail; if it ever fails, the Confirmation mail column shows "Mail not
-   sent" with a Resend confirmation mail button. Only entry-fee-verified players enter the
+   mail, and the admin can <strong>resend the confirmation mail anytime</strong>
+   from the Confirmation mail column — whether it was already sent or it
+   failed ("Mail not sent"). Only entry-fee-verified players enter the
    auction pool.</p>
 {% if players %}
 <section class="card danger-zone">
@@ -79,10 +80,13 @@
 <td>{% if p.fee_status == 'verified' %}
   {% if p.confirmation_mail_sent %}<span class="badge fee-verified">Mail sent</span>{% if p.confirmation_mail_sent_at %}<br><small class="muted">{{ p.confirmation_mail_sent_at }}</small>{% endif %}
   {% else %}<span class="badge fee-rejected">Mail not sent</span>{% endif %}
-  <form method="post" action="{{ url_for('admin_resend_confirmation_mail', player_id=p.id) }}">
+  <form method="post" action="{{ url_for('admin_resend_confirmation_mail', player_id=p.id) }}"
+        data-player-name="{{ p.name }}" data-player-gmail="{{ p.gmail }}"
+        onsubmit="return confirm('Resend confirmation mail to ' + this.dataset.playerName + ' (' + this.dataset.playerGmail + ')?');">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn-small btn-navy" type="submit">Resend confirmation mail</button></form>
-  {% else %}<span class="muted">Sent when verified</span>{% endif %}</td>
+  {% else %}<span class="muted">Sent when verified</span><br>
+  <button class="btn btn-small" type="button" disabled title="Player is not verified yet">Resend confirmation mail</button>{% endif %}</td>
 <td><form method="post" action="{{ url_for('admin_delete_player', player_id=p.id) }}"
       data-player-name="{{ p.name }}"
       onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' permanently from the database? This cannot be undone.');">

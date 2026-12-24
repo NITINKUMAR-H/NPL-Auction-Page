@@ -362,9 +362,13 @@ The site emails the Gmail the player gave at registration:
   UTR/payment-ID + verified mail exactly once (tracked by the
   `confirmation_mail_sent` flag in the database, so re-verify and
   webhook retries never duplicate it). If Brevo fails at verification
-  time the player stays verified, the flag stays unsent, and Admin →
-  Registered Players shows "Mail not sent" with a **Resend
-  confirmation mail** button so the verified player always gets it.
+  time the player stays verified and the flag stays unsent. The admin
+  can **resend the confirmation mail anytime** from Admin → Registered
+  Players: every verified player has a **Resend confirmation mail**
+  button, whether the mail was already sent or shows "Mail not sent"
+  (manual resend intentionally sends another copy and updates the
+  mail sent time/attempts). Unverified players cannot be resent the
+  verified confirmation mail.
 - **Admin rejects the fee:** "NPL Payment Not Verified" mail asking the
   player to contact the admin/college with the UTR (and not pay again
   until the admin confirms).

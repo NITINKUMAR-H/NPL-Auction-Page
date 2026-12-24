@@ -1259,6 +1259,60 @@ try:
           and "906000111000" in _brevo_calls[-1]["textContent"]
           and _flag == 1
           and b"confirmation email has been sent" in r.data)
+    # Admin can resend ANYTIME, even when mail was already sent.
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _attempts_before = _edb.execute(
+        "SELECT confirmation_mail_attempts FROM players WHERE id=?",
+        (_pay_id,)).fetchone()[0]
+    _edb.close()
+    _admin_page = _ma.get("/admin/registered-players").data
+    r = post(_ma, f"/admin/players/{_pay_id}/resend-confirmation-mail", {})
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _flag = _edb.execute(
+        "SELECT confirmation_mail_sent, confirmation_mail_sent_at,"
+        " confirmation_mail_attempts FROM players WHERE id=?",
+        (_pay_id,)).fetchone()
+    _edb.close()
+    check("admin resend anytime: already-sent verified player gets mail again",
+          b"resend the confirmation mail anytime" in _admin_page
+          and _admin_page.count(b"Resend confirmation mail") >= 3
+          and len(_brevo_calls) == 4
+          and _brevo_calls[-1]["to"][0]["email"] == "paycopy@gmail.com"
+          and "Payment Verified" in _brevo_calls[-1]["subject"]
+          and "₹200" in _brevo_calls[-1]["textContent"]
+          and "901000111000" in _brevo_calls[-1]["textContent"]
+          and _flag[0] == 1 and bool(_flag[1])
+          and _flag[2] == _attempts_before + 1
+          and b"confirmation email has been sent" in r.data)
+    # Unverified player: resend blocked, no mail.
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _cur = _edb.execute(
+        "INSERT INTO players(name,usn,gmail,role,base_price,fee_status)"
+        " VALUES(?,?,?,?,?,'pending')",
+        ("Not Verified", "1NC24CS907", "notverified@gmail.com",
+         "Bowler", 100))
+    _pending_id = _cur.lastrowid
+    _edb.commit(); _edb.close()
+    r = post(_ma,
+             f"/admin/players/{_pending_id}/resend-confirmation-mail", {})
+    check("admin resend unverified: blocked, no confirmation mail",
+          len(_brevo_calls) == 4
+          and b"is not verified yet" in r.data
+          and b"no confirmation" in r.data
+          and b"Player is not verified yet"
+          in _ma.get("/admin/registered-players").data)
+    # Non-admin (branch + guest) cannot resend.
+    _branch = auction.app.test_client()
+    login(_branch, "cse", "branch123")
+    r_branch = post(
+        _branch, f"/admin/players/{_pay_id}/resend-confirmation-mail", {})
+    _guest = auction.app.test_client()
+    r_guest = post(
+        _guest, f"/admin/players/{_pay_id}/resend-confirmation-mail", {})
+    check("resend confirmation mail: branch and guest blocked",
+          len(_brevo_calls) == 4
+          and r_branch.status_code == 403
+          and b"Please log in first" in r_guest.data)
 
     r = post(_mg, "/register-player",
              {"name": "Reject Me", "usn": "1NC24CS903",
