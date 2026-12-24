@@ -70,7 +70,7 @@ ROLES = ["Batsman", "Bowler", "All-rounder", "Wicket Keeper", "Other"]
 app = Flask(__name__)
 # SECRET_KEY must be set in production. Dev fallback is for local testing only.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-in-production")
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB upload cap
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # photo + payment copy, each max 2 MB
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
@@ -285,6 +285,8 @@ CREATE TABLE IF NOT EXISTS players (
     gmail TEXT NOT NULL,
     photo TEXT NOT NULL DEFAULT '',
     photo_public_id TEXT NOT NULL DEFAULT '',
+    payment_copy TEXT NOT NULL DEFAULT '',
+    payment_copy_public_id TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'Other',
     base_price INTEGER NOT NULL DEFAULT 100,
     fee_paid INTEGER NOT NULL DEFAULT 0,
@@ -433,6 +435,10 @@ def init_db():
         " fee_verification_method TEXT NOT NULL DEFAULT ''",
         "photo_public_id": "ALTER TABLE players ADD COLUMN photo_public_id"
         " TEXT NOT NULL DEFAULT ''",
+        "payment_copy": "ALTER TABLE players ADD COLUMN payment_copy"
+        " TEXT NOT NULL DEFAULT ''",
+        "payment_copy_public_id": "ALTER TABLE players ADD COLUMN"
+        " payment_copy_public_id TEXT NOT NULL DEFAULT ''",
         "razorpay_order_id": "ALTER TABLE players ADD COLUMN razorpay_order_id"
         " TEXT NOT NULL DEFAULT ''",
         "razorpay_payment_id": "ALTER TABLE players ADD COLUMN razorpay_payment_id"
@@ -603,24 +609,26 @@ def build_registration_email(player):
                  else "Transaction / UTR ID")
     registered_at = player.get("created_at") or player.get("fee_paid_at") or ""
     if status == "paid_pending_verification":
-        subject = "NPL Player Registration Successful - Payment Copy"
-        heading = "Registration successful"
-        fee_label = "Paid - submitted, waiting for admin verification"
-        intro = (f"Hello {player['name']}, your registration for the "
-                 "Nagarjuna Premier League player auction is successful. "
-                 "This email is your payment copy / confirmation that your "
-                 "entry fee payment details were submitted.")
-        closing = ("Next step: the admin will verify your payment. This "
-                   "payment is not verified yet. After admin verification, "
-                   "you will enter the Players Pool and departments can bid "
-                   "for you. Keep this email and your UTR safe.")
+        subject = ("NPL Registration Submitted - Payment Copy Waiting "
+                   "Admin Approval")
+        heading = "Registration submitted - waiting admin approval"
+        fee_label = "Paid - waiting admin approval"
+        intro = (f"Hello {player['name']}, your Nagarjuna Premier League "
+                 "registration and entry fee payment copy with UTR were "
+                 "submitted successfully. This email is your payment copy.")
+        closing = ("Next step: the admin will check your payment copy and "
+                   "UTR and approve your player registration. You are not "
+                   "verified yet and are not in the Players Pool yet. After "
+                   "admin approval, you will enter the Players Pool and "
+                   "departments can bid for you. Keep this email and your "
+                   "UTR safe.")
         rows = _player_rows(player, [
             ("Registered on", registered_at),
             ("Entry fee amount paid", amount or "To be confirmed by admin"),
             (txn_label, txn_ref),
             ("Payment status", fee_label)])
-        badge, badge_color = "PAYMENT SUBMITTED", "#d97706"
-        status_label = "Waiting for verification"
+        badge, badge_color = "WAITING ADMIN APPROVAL", "#d97706"
+        status_label = "Waiting admin approval"
     elif status == "verified":
         subject = "NPL Registration Successful - Payment Verified"
         heading = "Registration successful - payment verified"
@@ -633,6 +641,9 @@ def build_registration_email(player):
         elif method == "utr_auto":
             verified_how = ("Payment auto-verified instantly when you "
                             "submitted your UTR. ")
+        elif method == "admin":
+            verified_how = ("Admin approved your payment after checking "
+                            "your payment copy and UTR. ")
         else:
             verified_how = ""
         closing = (verified_how
@@ -676,8 +687,9 @@ def build_fee_decision_email(player, action):
     if action == "verify":
         subject = "NPL Payment Verified - You Are in the Players Pool"
         heading = "Payment verified"
-        intro = (f"Hello {player['name']}, the admin has verified your "
-                 "Nagarjuna Premier League entry fee payment.")
+        intro = (f"Hello {player['name']}, the admin has approved your "
+                 "Nagarjuna Premier League entry fee payment after "
+                 "checking your payment copy and UTR.")
         closing = ("You are now in the Players Pool. Departments can bid "
                    "for you in the live auction. Keep this email as your "
                    "payment confirmation copy.")
@@ -693,8 +705,10 @@ def build_fee_decision_email(player, action):
         closing = ("Next step: please contact the admin / college with your "
                    "UTR and payment screenshot so the amount and transaction "
                    "ID can be checked. Do not pay again until the admin "
-                   "confirms what to do. You will enter the Players Pool "
-                   "only after payment verification.")
+                   "confirms what to do. You can also register again with "
+                   "the same USN and upload the correct payment copy + UTR "
+                   "for admin approval. You will enter the Players Pool "
+                   "only after admin approval.")
         status = "Rejected - payment could not be verified"
         badge, badge_color = "\u2715 PAYMENT NOT VERIFIED", "#dc2626"
         status_label = "Rejected"
@@ -900,8 +914,8 @@ def send_registration_confirmation(player):
 def send_verified_confirmation_mail(db, player, force=False):
     """Guarantee a verified player gets the confirmation mail, once.
 
-    Called on EVERY transition to verified (UTR auto-verify, admin
-    manual verify, Razorpay callback/webhook) and on retries/resend.
+    Called on EVERY transition to verified (admin approval, Razorpay
+    callback/webhook; legacy UTR auto-verified rows stay verified) and on retries/resend.
     The confirmation_mail_sent flag is recorded in the database:
     success marks it sent (no duplicate mails on re-verify or webhook
     retry); failure leaves it unsent (player stays verified) so a
@@ -1361,7 +1375,7 @@ def players_pool():
 
 FEE_STATUS_LABELS = {
     "verified": "Verified",
-    "paid_pending_verification": "Paid - waiting verification",
+    "paid_pending_verification": "Paid - waiting admin approval",
     "pending": "Pending",
     "rejected": "Rejected",
 }
@@ -1421,6 +1435,8 @@ def all_players():
             player["fee_txn_ref"] = ""
             player["fee_amount_snapshot"] = None
             player["fee_paid_at"] = None
+            player["payment_copy"] = ""
+            player["payment_copy_public_id"] = ""
         players.append(player)
     roles = [role for role in ROLES
              if any(p["role"] == role for p in players)]
@@ -1465,6 +1481,7 @@ def uploaded_photo(filename):
 # (or the old local filename); photo_public_id holds the Cloudinary public_id
 # so the asset can be deleted with the player.
 CLOUDINARY_FOLDER = "npl-players"
+CLOUDINARY_PAYMENT_FOLDER = "npl-payment-copies"
 
 
 def cloudinary_config(env=None):
@@ -1516,12 +1533,12 @@ def _cloudinary_post(config, action, fields, file_part=None, opener=None):
 
 
 def cloudinary_upload(data, filename, content_type="image/jpeg",
-                      config=None, opener=None):
-    """Upload photo bytes; returns (secure_url, public_id). Raises on failure."""
+                      config=None, opener=None, folder=CLOUDINARY_FOLDER):
+    """Upload image bytes; returns (secure_url, public_id). Raises on failure."""
     config = config or cloudinary_config()
     if not config:
         raise ValueError("Cloudinary is not configured")
-    public_id = f"{CLOUDINARY_FOLDER}/{secrets.token_hex(12)}"
+    public_id = f"{folder}/{secrets.token_hex(12)}"
     params = {"public_id": public_id, "timestamp": str(int(time.time()))}
     fields = {**params, "api_key": config["api_key"],
               "signature": _cloudinary_signature(params, config["api_secret"])}
@@ -1570,6 +1587,59 @@ def photo_url(photo):
 app.jinja_env.globals["photo_url"] = photo_url
 
 
+def _store_upload(upload, generated_name, folder):
+    """Store an uploaded image permanently; returns (stored, public_id).
+
+    Cloudinary when configured (secure_url + public_id), else the local
+    uploads folder. Raises on Cloudinary failure so the caller can ask
+    the player to retry instead of saving an ephemeral file.
+    """
+    if cloudinary_config():
+        upload.seek(0)
+        return cloudinary_upload(upload.read(), generated_name,
+                                 upload.mimetype or "image/jpeg",
+                                 folder=folder)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    upload.seek(0)
+    upload.save(os.path.join(UPLOAD_DIR, generated_name))
+    return generated_name, ""
+
+
+def _remove_stored_upload(stored, public_id=""):
+    """Best-effort removal of a stored photo/payment copy; never raises."""
+    if not stored:
+        return
+    public_id = public_id or cloudinary_public_id_from_url(stored)
+    if public_id:
+        cloudinary_destroy(public_id)
+        return
+    name = os.path.basename(stored)
+    if name and name == stored:
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, name))
+        except OSError:
+            pass
+
+
+def _upload_error(upload, label, required=False):
+    """Validate an image upload (PNG/JPG/WEBP/GIF, max 2 MB)."""
+    if not upload or not upload.filename:
+        return f"Upload your {label}." if required else ""
+    ext = upload.filename.rsplit(".", 1)[-1].lower() \
+        if "." in upload.filename else ""
+    if ext not in ALLOWED_PHOTO_EXT:
+        return f"{label.capitalize()} must be a PNG, JPG, JPEG, WEBP or GIF image."
+    try:
+        upload.seek(0, os.SEEK_END)
+        size = upload.tell()
+        upload.seek(0)
+    except Exception:
+        size = 0
+    if size > 2 * 1024 * 1024:
+        return f"{label.capitalize()} is too large - max 2 MB."
+    return ""
+
+
 # ------------------------------------------------- separate Register webpage
 @app.route("/register-player/check-usn")
 def register_check_usn():
@@ -1579,8 +1649,11 @@ def register_check_usn():
     usn = request.args.get("usn", "").strip().upper()
     if not re.fullmatch(r"[A-Za-z0-9]{5,20}", usn):
         return jsonify({"valid": False, "exists": False})
+    # A rejected player may register again with the same USN and upload
+    # the correct payment copy + UTR for admin approval.
     exists = bool(get_db().execute(
-        "SELECT 1 FROM players WHERE usn=?", (usn,)).fetchone())
+        "SELECT 1 FROM players WHERE usn=? AND fee_status<>'rejected'",
+        (usn,)).fetchone())
     return jsonify({"valid": True, "exists": exists})
 
 
@@ -1590,12 +1663,12 @@ def register_player():
 
     The applicant pays the registration fee while registering. When the
     admin has set a fee, the applicant pays by UPI to the college UPI ID
-    shown on the page and must enter the transaction/reference ID (UTR)
-    and confirm payment before the registration is saved. A valid
-    12-digit UTR submission auto-verifies the payment immediately at
-    that time (admin can audit the college UPI account later and
-    reject/delete if the UTR was fake); only verified players enter
-    the pool.
+    shown on the page and must upload the payment copy (screenshot),
+    enter the 12-digit UTR and confirm payment. The registration is
+    then Paid - waiting admin approval: NOT verified and NOT in the
+    pool until the admin checks the payment copy + UTR and approves.
+    Only admin-approved (verified) players enter the pool. A rejected
+    player may register again with the same USN and re-upload.
     If no fee is set yet, registration is saved as fee-pending.
     Backend-linked to Admin -> Registered Players.
 
@@ -1652,31 +1725,48 @@ def register_player():
                     "Enter the 12-digit UTR (transaction / reference ID) from "
                     "your UPI payment — exactly 12 numbers, no letters. "
                     "Registration is not complete without payment.")
+            _pc_error = _upload_error(request.files.get("payment_copy"),
+                                      "payment copy", required=True)
+            if _pc_error:
+                errors.append(
+                    _pc_error + " Upload the payment copy (screenshot) "
+                    "with the UTR - admin approves only after checking it.")
         photo_name = ""
         photo = request.files.get("photo")
-        if photo and photo.filename:
-            ext = photo.filename.rsplit(".", 1)[-1].lower() if "." in photo.filename else ""
-            if ext not in ALLOWED_PHOTO_EXT:
-                errors.append("Photo must be a PNG, JPG, JPEG, WEBP or GIF image.")
-            else:
-                photo_name = f"{secrets.token_hex(12)}.{ext}"
+        _photo_error = _upload_error(photo, "photo")
+        if _photo_error:
+            errors.append(_photo_error)
+        elif photo and photo.filename:
+            ext = photo.filename.rsplit(".", 1)[-1].lower()
+            photo_name = f"{secrets.token_hex(12)}.{ext}"
+        payment_copy_name = ""
+        payment_copy = request.files.get("payment_copy")
+        if (not use_razorpay and fee["fee_amount_value"] > 0
+                and payment_copy and payment_copy.filename
+                and not _upload_error(payment_copy, "payment copy")):
+            ext = payment_copy.filename.rsplit(".", 1)[-1].lower()
+            payment_copy_name = f"{secrets.token_hex(12)}.{ext}"
         existing = None
         if not errors:
             existing = db.execute(
                 "SELECT * FROM players WHERE usn=?", (usn,)).fetchone()
             if existing:
-                # Retry payment: an unpaid Razorpay registration (pending /
-                # rejected, never verified) may register again with the
-                # same USN to create a fresh order. Verified or
-                # UTR-submitted players are already registered.
-                retryable = use_razorpay and existing["fee_status"] in (
-                    "pending", "rejected")
+                # Retry: unpaid Razorpay (pending/rejected) may create a
+                # fresh order; a REJECTED UTR player may register again
+                # with the same USN and re-upload payment copy + UTR.
+                # Verified / waiting-approval players are registered.
+                retryable = (
+                    (use_razorpay and existing["fee_status"] in
+                     ("pending", "rejected"))
+                    or (not use_razorpay
+                        and existing["fee_status"] == "rejected"))
                 if not retryable:
                     errors.append("This USN is already registered.")
                     existing = None
         if not errors and not use_razorpay and txn_ref and db.execute(
-                "SELECT 1 FROM players WHERE fee_txn_ref=? AND fee_txn_ref<>''",
-                (txn_ref,)).fetchone():
+                "SELECT 1 FROM players WHERE fee_txn_ref=? AND fee_txn_ref<>''"
+                " AND id<>?",
+                (txn_ref, existing["id"] if existing else -1)).fetchone():
             errors.append("This UTR is already used for another registration. "
                           "Each payment UTR can be used only once.")
         if errors:
@@ -1692,28 +1782,30 @@ def register_player():
                 form={"name": name, "usn": usn, "gmail": gmail, "role": role,
                       "fee_txn_ref": txn_ref, "fee_confirmed": fee_confirmed})
         photo_public_id = ""
-        if photo_name:
-            if cloudinary_config():
-                # Permanent storage: upload to Cloudinary, keep secure_url.
-                # A failed upload must not save a registration whose photo
-                # would vanish on the next restart, so ask to retry.
-                try:
-                    photo.seek(0)
-                    photo_name, photo_public_id = cloudinary_upload(
-                        photo.read(), photo_name,
-                        photo.mimetype or "image/jpeg")
-                except Exception:
-                    app.logger.exception("Cloudinary photo upload failed")
-                    flash("Photo upload failed. Please try registering "
-                          "again.", "error")
-                    return render_template(
-                        "register_player.html", roles=ROLES, start_step=1,
-                        form={"name": name, "usn": usn, "gmail": gmail,
-                              "role": role, "fee_txn_ref": txn_ref,
-                              "fee_confirmed": fee_confirmed})
-            else:
-                os.makedirs(UPLOAD_DIR, exist_ok=True)
-                photo.save(os.path.join(UPLOAD_DIR, photo_name))
+        payment_copy_public_id = ""
+        _stored = []
+        try:
+            if photo_name:
+                photo_name, photo_public_id = _store_upload(
+                    photo, photo_name, CLOUDINARY_FOLDER)
+                _stored.append((photo_name, photo_public_id))
+            if payment_copy_name:
+                payment_copy_name, payment_copy_public_id = _store_upload(
+                    payment_copy, payment_copy_name,
+                    CLOUDINARY_PAYMENT_FOLDER)
+                _stored.append((payment_copy_name,
+                                payment_copy_public_id))
+        except Exception:
+            app.logger.exception("Upload failed (photo/payment copy)")
+            for _stored_name, _stored_pid in _stored:
+                _remove_stored_upload(_stored_name, _stored_pid)
+            flash("Upload failed. Please try registering again with "
+                  "your photo and payment copy.", "error")
+            return render_template(
+                "register_player.html", roles=ROLES, start_step=2,
+                form={"name": name, "usn": usn, "gmail": gmail,
+                      "role": role, "fee_txn_ref": txn_ref,
+                      "fee_confirmed": fee_confirmed})
         base_price = global_base_price(db)
         if use_razorpay:
             # Pending registration first — never verified before payment
@@ -1724,6 +1816,7 @@ def register_player():
                     " photo=?, photo_public_id=?, base_price=?,"
                     " fee_status='pending', fee_paid=0,"
                     " fee_amount_snapshot=?, fee_txn_ref='',"
+                    " payment_copy='', payment_copy_public_id='',"
                     " razorpay_payment_id='', fee_paid_at=NULL,"
                     " fee_verified_at=NULL, fee_verification_method='',"
                     " confirmation_mail_sent=0,"
@@ -1771,17 +1864,49 @@ def register_player():
                     fee["fee_amount_value"]),
                 razorpay_test_mode=cfg["test_mode"])
         if fee["fee_amount_value"] > 0:
-            db.execute(
-                "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
-                "base_price,fee_status,fee_paid,fee_amount_snapshot,fee_txn_ref,"
-                "fee_paid_at,fee_verified_at,fee_verification_method)"
-                " VALUES(?,?,?,?,?,?,?,'verified',1,?,?,datetime('now'),"
-                "datetime('now'),'utr_auto')",
-                (name, usn, gmail, photo_name, photo_public_id, role, base_price,
-                 fee["fee_amount_value"], txn_ref))
-            message = ("Registration successful. Payment auto-verified "
-                       "instantly on UTR submission — you are now in the "
-                       "Players Pool.")
+            if existing:
+                # Rejected player re-registering: same row, fresh payment
+                # copy + UTR, back to waiting admin approval.
+                _old_assets = [
+                    (existing["payment_copy"],
+                     existing["payment_copy_public_id"])]
+                if photo_name:
+                    _old_assets.append((existing["photo"],
+                                        existing["photo_public_id"]))
+                db.execute(
+                    "UPDATE players SET name=?, gmail=?, role=?,"
+                    " photo=?, photo_public_id=?,"
+                    " payment_copy=?, payment_copy_public_id=?,"
+                    " base_price=?, fee_status='paid_pending_verification',"
+                    " fee_paid=1, fee_amount_snapshot=?, fee_txn_ref=?,"
+                    " fee_paid_at=datetime('now'), fee_verified_at=NULL,"
+                    " fee_verification_method='', razorpay_order_id='',"
+                    " razorpay_payment_id='', confirmation_mail_sent=0,"
+                    " confirmation_mail_sent_at=NULL WHERE id=?",
+                    (name, gmail, role,
+                     photo_name or existing["photo"],
+                     photo_public_id or existing["photo_public_id"],
+                     payment_copy_name, payment_copy_public_id,
+                     base_price, fee["fee_amount_value"], txn_ref,
+                     existing["id"]))
+                db.commit()
+                for _old_name, _old_pid in _old_assets:
+                    if _old_name and _old_name not in (
+                            photo_name, payment_copy_name):
+                        _remove_stored_upload(_old_name, _old_pid)
+            else:
+                db.execute(
+                    "INSERT INTO players(name,usn,gmail,photo,photo_public_id,"
+                    "payment_copy,payment_copy_public_id,role,base_price,"
+                    "fee_status,fee_paid,fee_amount_snapshot,fee_txn_ref,"
+                    "fee_paid_at) VALUES(?,?,?,?,?,?,?,?,?,"
+                    "'paid_pending_verification',1,?,?,datetime('now'))",
+                    (name, usn, gmail, photo_name, photo_public_id,
+                     payment_copy_name, payment_copy_public_id, role,
+                     base_price, fee["fee_amount_value"], txn_ref))
+            message = ("Registration submitted. Payment copy and UTR "
+                       "received - waiting admin approval. You will enter "
+                       "the Players Pool only after the admin approves.")
         else:
             db.execute(
                 "INSERT INTO players(name,usn,gmail,photo,photo_public_id,role,"
@@ -1799,16 +1924,19 @@ def register_player():
                            (usn,)).fetchone()
         player_email = dict(saved) if saved else {
             "name": name, "usn": usn, "gmail": gmail, "role": role,
-            "fee_status": ("verified"
+            "fee_status": ("paid_pending_verification"
                            if fee["fee_amount_value"] > 0 else "pending"),
-            "fee_verification_method": ("utr_auto"
-                                        if fee["fee_amount_value"] > 0
-                                        else ""),
+            "fee_verification_method": "",
             "fee_amount_snapshot": fee["fee_amount_value"] or None,
             "fee_txn_ref": txn_ref}
         if fee["fee_amount_value"] > 0 and txn_ref and fee_confirmed:
-            # Confirmation mail only after payment is submitted in Step 2.
-            email_sent = send_verified_confirmation_mail(db, player_email)
+            # Submission mail: payment copy + UTR received, waiting
+            # admin approval (not verified yet).
+            try:
+                email_sent = send_registration_confirmation(player_email)
+            except Exception:
+                app.logger.exception("Submission email failed for %s", gmail)
+                email_sent = False
             message += _email_flash_suffix(
                 email_sent, gmail, "registration and payment-copy email")
         else:
@@ -2198,12 +2326,14 @@ def admin_registered_players():
 @app.route("/admin/players/<int:player_id>/fee/<action>", methods=["POST"])
 @admin_required
 def admin_fee_decision(player_id, action):
-    """Verify (legacy pending rows) or reject a fee payment.
+    """Admin approves (verify) or rejects a fee payment.
 
-    UTR payments auto-verify on submission, so Verify is only needed for
-    legacy paid-pending rows. Reject still works on auto-verified players
-    when the admin audit finds the UTR fake / money not received: the
-    player leaves the pool and gets the not-verified mail.
+    UTR players upload payment copy + UTR and wait; ONLY this admin
+    approval verifies them and puts them in the Players Pool, then the
+    attractive confirmation mail is sent. Reject marks not verified,
+    sends the action-needed mail, and the player may register again
+    with the same USN and re-upload. Legacy verified rows stay verified;
+    rejecting one removes it from the pool.
     """
     if action not in ("verify", "reject"):
         abort(404, "Unknown fee action.")
@@ -2240,12 +2370,14 @@ def admin_fee_decision(player_id, action):
                   "confirmation email was already sent — no duplicate "
                   "mail sent.", "success")
         else:
-            flash(f"Fee payment verified for {player['name']}."
+            flash(f"Payment approved and verified for {player['name']} - "
+                  "now in the Players Pool."
                   + _email_flash_suffix(email_sent, player["gmail"],
                                         "confirmation email"), "success")
     else:
         email_sent = send_fee_decision_email(player_email, action)
-        flash(f"Fee payment rejected for {player['name']}."
+        flash(f"Payment rejected for {player['name']} - not verified, "
+              "not in the Players Pool."
               + _email_flash_suffix(email_sent, player["gmail"],
                                     "payment-status email"), "success")
     return redirect(url_for("admin_registered_players"))
@@ -2300,9 +2432,16 @@ def _delete_players(db, player_ids):
     if not player_ids:
         return 0
     marks = ",".join("?" * len(player_ids))
-    photos = [(row["photo"], row["photo_public_id"]) for row in db.execute(
-        f"SELECT photo, photo_public_id FROM players WHERE id IN ({marks})",
-        player_ids) if row["photo"]]
+    photos = []
+    for row in db.execute(
+            f"SELECT photo, photo_public_id, payment_copy,"
+            f" payment_copy_public_id FROM players WHERE id IN ({marks})",
+            player_ids):
+        if row["photo"]:
+            photos.append((row["photo"], row["photo_public_id"]))
+        if row["payment_copy"]:
+            photos.append((row["payment_copy"],
+                           row["payment_copy_public_id"]))
     if db.is_postgres:
         db.execute("BEGIN")
     try:
@@ -2340,19 +2479,9 @@ def _delete_players(db, player_ids):
         db.rollback()
         raise
     for photo, public_id in photos:
-        # Cloudinary photo: delete the remote asset (best effort; a failure
-        # never blocks the player deletion already committed above).
-        public_id = public_id or cloudinary_public_id_from_url(photo)
-        if public_id:
-            cloudinary_destroy(public_id)
-            continue
-        # Local photo: only ever unlink a plain filename in the uploads folder.
-        name = os.path.basename(photo)
-        if name and name == photo:
-            try:
-                os.remove(os.path.join(UPLOAD_DIR, name))
-            except OSError:
-                pass
+        # Photo + payment copy: Cloudinary asset or local file, removed
+        # best-effort after the database delete has committed.
+        _remove_stored_upload(photo, public_id)
     return deleted
 
 
@@ -2675,7 +2804,7 @@ def admin_room_action(room_id, action):
 @app.errorhandler(413)
 def handle_error(err):
     messages = {400: "Bad request.", 403: "You do not have permission for this.",
-                404: "Page not found.", 413: "Photo is too large (max 2 MB)."}
+                404: "Page not found.", 413: "Upload is too large (photo and payment copy, max 2 MB each)."}
     return render_template("error.html", code=err.code,
                            message=getattr(err, "description", None) or messages.get(err.code, "Error.")), err.code
 

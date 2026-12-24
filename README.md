@@ -97,35 +97,35 @@ Never share the real passwords in chat or commit them to GitHub.
    pre-filled, so the player does not type an amount and cannot pay more
    or less by mistake. The player cannot edit the amount anywhere; the
    stored amount is a snapshot of the admin-set fee. After paying, the
-   applicant enters the **12-digit UTR** (exactly 12 numbers; other
-   lengths/letters and duplicate UTRs are rejected) and ticks
-   "I have paid ₹<amount>". Registration is rejected without a valid UTR
-   and confirmation, and the confirmation mail (amount + UTR copy) is
-   sent only after payment is submitted. Alternatively, when Razorpay
-   keys are configured, Step 2 shows "Pay with Razorpay" and payment is
-   verified automatically at payment time (see "Razorpay" below); the
-   QR + UTR flow is the fallback, and a valid UTR submission
-   auto-verifies the payment instantly (see point 3).
-3. **Payment auto-verifies instantly on UTR submission:** when the
-   player submits a valid 12-digit UTR + "I have paid", the payment is
-   marked **verified at that time**, the player enters the Players Pool
-   and home count immediately, and the confirmation mail (amount + UTR
-   copy, payment verified) is sent — no admin waiting. Honest limit:
-   this verification is **based on the UTR submitted**; a static UPI QR
-   cannot confirm money was received in the college account. The admin
-   audits the college UPI account later in **Admin → Registered
-   Players** (auto-verified status, amount, UTR, paid/verified time are
-   shown) and can **Reject** (removes from pool + not-verified mail) or
-   **Delete** (removes from database + removal mail) if a UTR is fake
-   or money was not received. The Verify button remains only for legacy
-   paid-pending rows. Invalid/duplicate UTRs are rejected and never
-   verified; no fee configured / no UTR stays pending with no
-   confirmation mail. **Only fee-verified players enter the Players
-   Pool and the auction room pool**; pending and rejected players do
-   not. The home "Registered Players" count is the fee-verified count.
+   applicant uploads the **payment copy** (payment screenshot, PNG/JPG/
+   WEBP/GIF, max 2 MB), enters the **12-digit UTR** (exactly 12 numbers;
+   other lengths/letters and duplicate UTRs are rejected) and ticks
+   "I have paid ₹<amount>". Registration is rejected without payment
+   copy + valid UTR + confirmation. The submission mail (amount + UTR
+   copy, waiting admin approval) is sent only after payment is
+   submitted. Alternatively, when Razorpay keys are configured, Step 2
+   shows "Pay with Razorpay" and payment is verified automatically at
+   payment time (see "Razorpay" below; currently deferred/dormant).
+3. **Admin approval only:** after payment copy + UTR submission the
+   status is **Paid - waiting admin approval** — the player is NOT
+   verified and NOT in the Players Pool/home count yet. In **Admin →
+   Registered Players** the admin sees the payment copy thumbnail
+   (click for full image), amount, UTR and paid time, checks them
+   (and the college UPI account), then clicks **Approve**: only then
+   the player is verified, enters the Players Pool, and the attractive
+   confirmation mail (amount copy + UTR, payment verified) is sent.
+   **Reject** sends the not-verified/action-needed mail, keeps the
+   player out of the pool, and the player may register again with the
+   same USN and re-upload the correct payment copy + UTR. Payment
+   copies are stored permanently on Cloudinary (`npl-payment-copies`
+   folder) when configured, else local uploads; deleting a player
+   removes the payment copy too. Legacy already-verified players stay
+   verified. **Only fee-verified (admin-approved) players enter the
+   Players Pool and the auction room pool**; the home "Registered
+   Players" count is the fee-verified count.
 4. **Only the admin creates a room** (More menu (≡) → Auction Rooms → Create Auction Room):
    room name, purse per branch (points), rules text. All fee-verified
-   players are added to the pool in registration order, so players are auto-verified on UTR submission,
+   players are added to the pool in registration order, so approve waiting players first,
    then create the room.
    There is no create button anywhere else.
 5. **Branches join** the room from the Auctions page with their department login.
@@ -173,11 +173,11 @@ Never share the real passwords in chat or commit them to GitHub.
   Set the ₹ amount, college UPI ID and payment instructions before
   registrations open. Blank fee shows "amount to be confirmed by admin" and
   registrations stay fee-pending. With fee + UPI ID set, Step 2 shows the
-  exact-amount UPI QR scanner; applicants scan, pay that fixed amount and
-  enter their 12-digit UTR. Admin verifies or rejects each payment in
-  Admin → Registered Players only after checking the money received in the
-  college UPI account (the QR cannot auto-confirm receipt). Only verified
-  players enter the pool.
+  exact-amount UPI QR scanner; applicants scan, pay that fixed amount,
+  upload the payment copy and enter their 12-digit UTR. Admin approves
+  or rejects each payment in Admin → Registered Players after checking
+  the payment copy, UTR and money received (the QR cannot auto-confirm
+  receipt). Only admin-approved players enter the pool.
 - **Rules:** set at room creation, or edit later on the live screen
   (Admin controls → Edit rules text).
 - **Purse:** set per room at creation (points; form default 10000, editable).
@@ -205,7 +205,7 @@ database. Clean them from the website itself:
    **Delete All Players** to delete every registered player. Deleting is a
    permanent database delete (Neon PostgreSQL on Render, SQLite locally) —
    not just hiding from the list: the player row, their bids, room entries,
-   results and uploaded photo are removed, any sold amount is refunded to
+   results and uploaded photo and payment copy are removed, any sold amount is refunded to
    the buying branch, and the same USN can register again fresh.
 3. Rooms, admin/branch logins and fee/UPI settings are kept. Deleting is
    blocked while an auction is live — stop or finish that auction first.
@@ -337,7 +337,8 @@ folder exactly as before (local dev).
    secret). Alternatively set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`
    and `CLOUDINARY_API_SECRET` separately.
 4. Register a test player with a photo and check the photo shows on the
-   Players page; it is stored in the `npl-players` folder in Cloudinary.
+   Players page; photos are stored in the `npl-players` folder and
+   payment copies in the `npl-payment-copies` folder in Cloudinary.
 
 Photos uploaded before Cloudinary was connected were local files; on Render
 free those are already gone after a restart, so affected players must
@@ -348,17 +349,15 @@ photo.
 
 The site emails the Gmail the player gave at registration:
 
-- **After payment only:** the registered confirmation mail is sent only
-  after the player submits payment in Step 2 (UTR + "I have paid"):
-  "NPL Player Registration Successful — Payment Copy" with name, USN,
-  role, registration date/time, entry fee amount paid, transaction/UTR
-  ID and payment status (**verified** — auto-verified instantly on UTR
-  submission). A registration
-  saved without payment / fee not configured / pending with no UTR gets
-  **no** confirmation mail.
+- **After payment submission:** the submission mail is sent only after
+  the player submits payment copy + UTR + "I have paid" in Step 2:
+  "NPL Registration Submitted — Payment Copy Waiting Admin Approval"
+  with name, USN, role, amount paid, UTR and status **Paid - waiting
+  admin approval** (not verified yet). No payment / fee not configured
+  gets **no** such mail.
 - **Whenever a player becomes verified, confirmation mail is sent:**
-  UTR auto-verify, admin manual verify of a legacy pending fee, and
-  Razorpay callback/webhook all send the registered + amount copy +
+  admin approval of payment copy + UTR (and Razorpay callback/webhook
+  if ever configured) sends the registered + amount copy +
   UTR/payment-ID + verified mail exactly once (tracked by the
   `confirmation_mail_sent` flag in the database, so re-verify and
   webhook retries never duplicate it). If Brevo fails at verification
@@ -417,9 +416,10 @@ Razorpay order (amount in paise), so the player cannot change it. Flow:
 4. Payment failed / checkout closed: registration stays pending; the
    player registers again with the **same USN** to retry payment (a fresh
    order is created). Verified players cannot register again.
-5. If Razorpay is **not** configured, the UPI QR scanner + 12-digit UTR
-   flow applies, with payment auto-verified instantly on UTR submission
-   (admin audits later and can Reject/Delete a fake UTR).
+5. If Razorpay is **not** configured (current state — deferred by the
+   user), the UPI QR scanner + payment copy upload + 12-digit UTR flow
+   applies, and only admin approval verifies the player. If Razorpay
+   is ever configured it auto-verifies at payment time instead.
 
 Setup:
 

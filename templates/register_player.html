@@ -26,7 +26,7 @@
     <div class="register-banner-content">
       <div class="hero-pill"><span class="pill-logo">NCET</span><span><b>NAGARJUNA COLLEGE OF ENGINEERING &amp; TECHNOLOGY</b><small>Devanahalli, Bengaluru &bull; NAAC A+ &bull; Est. 2001</small></span></div>
       <h1 class="register-banner-headline">Nagarjuna <span class="grad-text">Premier League</span></h1>
-      <p class="register-banner-sub">Player Registration — first fill your details, then pay the entry fee; payment auto-verifies instantly on UTR submission and you enter the auction pool.</p>
+      <p class="register-banner-sub">Player Registration — first fill your details, then pay the entry fee, upload the payment copy with UTR, and the admin approves you into the auction pool.</p>
     </div>
   </section>
   <div class="register-wrap">
@@ -40,17 +40,17 @@
         <p class="player-card-intro">Two simple steps and you are in the player pool.</p>
         <ol class="register-steps">
           <li data-step-indicator="1" class="active"><span class="step-num">1</span><span><strong>Your Details</strong><small>Name, USN, Gmail, playing role and your photo.</small></span></li>
-          <li data-step-indicator="2"><span class="step-num">2</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — every new player must pay the entry fee while registering. Payment auto-verifies instantly on UTR submission.</small></span></li>
+          <li data-step-indicator="2"><span class="step-num">2</span><span><strong>Pay the Entry Fee</strong><small>Mandatory — pay, upload payment copy + 12-digit UTR; admin approves after checking.</small></span></li>
         </ol>
         <div class="player-card-fee">
           {% if fee_amount_value > 0 %}
           <span>Entry Fee — Mandatory</span>
           <strong>{{ fee_amount }}</strong>
-          <small>Pay by UPI in Step 2 and enter the transaction ID. Registration cannot submit without payment.</small>
+          <small>Pay by UPI in Step 2, upload the payment copy and enter the UTR. Admin approves after checking.</small>
           {% else %}
           <span>Entry Fee — Mandatory</span>
           <strong class="fee-tbc">To be confirmed</strong>
-          <small>Entry fee payment is required. Amount and college UPI ID are to be confirmed by admin; registration stays pending and you will not enter the auction pool until the fee is set and you pay with a valid UTR.</small>
+          <small>Entry fee payment is required. Amount and college UPI ID are to be confirmed by admin; registration stays pending and you will not enter the auction pool until the fee is set, you pay with payment copy + UTR, and admin approves.</small>
           {% endif %}
         </div>
       </aside>
@@ -128,8 +128,9 @@
             </div>
             {% if fee_amount_value > 0 %}
             <p class="fee-notice"><strong>Entry fee is mandatory — you must pay it yourself while registering.</strong>
-              Scan the QR scanner below (exact amount fixed), pay, then enter
-              the 12-digit UTR from your UPI app.
+              Scan the QR scanner below (exact amount fixed), pay, then
+              upload the payment copy (screenshot) and enter the 12-digit
+              UTR from your UPI app. Admin approves after checking both.
               Registration is not complete without payment.</p>
             {% if razorpay_configured %}
             <section class="payment-box razorpay-box" aria-label="Razorpay automatic payment">
@@ -142,8 +143,9 @@
                 time</strong> — no UTR entry, no admin waiting.</p>
               <button class="btn btn-primary register-submit" type="button"
                       id="razorpayRegisterBtn">Pay {{ fee_amount }} with Razorpay</button>
-              <p class="muted">Or pay by the UPI QR scanner below and enter
-                the 12-digit UTR — payment auto-verifies instantly.</p>
+              <p class="muted">Or pay by the UPI QR scanner below, upload
+                the payment copy + 12-digit UTR, and wait for admin
+                approval.</p>
             </section>
             {% endif %}
             <section class="payment-box" aria-label="Entry fee payment">
@@ -180,26 +182,44 @@
                        placeholder="Enter 12-digit UTR" autocomplete="off">
               </div>
               <p class="muted">After paying, enter the <strong>12-digit UTR</strong>
-                shown in your UPI app. Your payment
-                <strong>auto-verifies instantly</strong> when you submit the UTR.</p>
+                shown in your UPI app and upload the payment copy below.
+                The <strong>admin will approve</strong> after checking the
+                payment copy and UTR.</p>
+              <p class="form-substep">Upload Payment Copy <span class="required-mark">*</span></p>
+              <label class="upload-box" id="paymentCopyUploadBox" for="payment_copy">
+                <span class="upload-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path d="M9 3.5 7.7 5.8H5a2.5 2.5 0 0 0-2.5 2.5v9.2A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V8.3A2.5 2.5 0 0 0 19 5.8h-2.7L15 3.5H9Zm3 13.7a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8Zm0-2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z"/></svg>
+                </span>
+                <span class="upload-text">
+                  <strong id="paymentCopyLabel">Upload payment copy</strong>
+                  <small class="upload-meta">Payment screenshot — PNG / JPG / WEBP / GIF, max 2 MB</small>
+                  <small class="upload-file" id="paymentCopyName" hidden></small>
+                  <small class="upload-error" id="paymentCopyError" role="alert" aria-live="polite" hidden></small>
+                </span>
+                <img class="upload-preview" id="paymentCopyPreview" alt="" hidden>
+                <span class="upload-actions">
+                  <span class="upload-btn" aria-hidden="true"><span>Browse</span></span>
+                </span>
+                <input class="upload-input" id="payment_copy" name="payment_copy" type="file" required
+                       accept="image/png,image/jpeg,image/webp,image/gif">
+              </label>
               <label class="check-row" for="fee_confirmed">
                 <input id="fee_confirmed" name="fee_confirmed" type="checkbox" value="yes" required
                        {% if form.get('fee_confirmed') %}checked{% endif %}>
                 <span>I have paid the entry fee {{ fee_amount }} <span class="required-mark">*</span></span>
               </label>
-              <p class="muted"><strong>Required:</strong> enter the 12-digit UTR and tick
-                "I have paid" — registration will not submit without entry fee payment.
-                Your payment will be <strong>auto-verified instantly</strong> on
-                UTR submission and you will enter the Players Pool right away.
-                Admin may audit the UPI account later — a fake UTR can be
-                rejected/removed.</p>
+              <p class="muted"><strong>Required:</strong> upload the payment copy,
+                enter the 12-digit UTR and tick "I have paid" — registration
+                will not submit without all three. Status will be
+                <strong>Paid - waiting admin approval</strong>; you enter the
+                Players Pool only after the admin approves.</p>
             </section>
             {% else %}
             <p class="fee-notice"><strong>Entry fee payment is required for every new player.</strong>
               Amount and college UPI ID: <strong>amount to be confirmed by admin</strong>.
               You can register now; your entry fee status will stay pending, and you
               will not enter the auction pool until the admin confirms the fee and
-              you pay with a valid UTR (auto-verified instantly).</p>
+              you pay with payment copy + valid UTR and admin approves.</p>
             <section class="payment-box entry-fee-pending" aria-label="Entry fee payment required">
               <h3>Entry fee payment is required</h3>
               <p>Every new player must pay the entry fee while registering.
@@ -208,8 +228,8 @@
                 until the admin sets it in the Admin Dashboard.</p>
               <p class="muted">You can submit your registration now, but it will
                 stay <strong>pending</strong>: you will not be verified and will
-                not enter the auction pool until the fee is set and you pay
-                with a valid 12-digit UTR.</p>
+                not enter the auction pool until the fee is set, you pay
+                with payment copy + valid 12-digit UTR, and admin approves.</p>
             </section>
             {% endif %}
             <div class="step-nav-row">
@@ -256,8 +276,10 @@
       document.getElementById('paymentMethod').value = 'razorpay';
       var utr = document.getElementById('fee_txn_ref');
       var paid = document.getElementById('fee_confirmed');
+      var copy = document.getElementById('payment_copy');
       if (utr) utr.required = false;
       if (paid) paid.required = false;
+      if (copy) copy.required = false;
       document.getElementById('registerForm').requestSubmit();
     });
   }
@@ -265,6 +287,38 @@
   if (utrInput) {
     utrInput.addEventListener('input', function () {
       utrInput.value = utrInput.value.replace(/\D/g, '').slice(0, 12);
+    });
+  }
+  var copyInput = document.getElementById('payment_copy');
+  if (copyInput) {
+    copyInput.addEventListener('change', function () {
+      var file = copyInput.files && copyInput.files[0];
+      var box = document.getElementById('paymentCopyUploadBox');
+      var preview = document.getElementById('paymentCopyPreview');
+      var label = document.getElementById('paymentCopyLabel');
+      var nameEl = document.getElementById('paymentCopyName');
+      var errorEl = document.getElementById('paymentCopyError');
+      if (!file) return;
+      var ext = (file.name.split('.').pop() || '').toLowerCase();
+      var error = '';
+      if (['png','jpg','jpeg','webp','gif'].indexOf(ext) === -1) {
+        error = 'Payment copy must be a PNG, JPG, JPEG, WEBP or GIF image.';
+      } else if (file.size > 2 * 1024 * 1024) {
+        error = 'Payment copy is too large — max 2 MB.';
+      }
+      if (box) {
+        box.classList.toggle('is-selected', !error);
+        box.classList.toggle('is-error', Boolean(error));
+      }
+      if (label) label.textContent = error ? 'Payment copy not accepted' : 'Payment copy selected';
+      if (nameEl) { nameEl.textContent = file.name; nameEl.hidden = false; }
+      if (errorEl) { errorEl.textContent = error; errorEl.hidden = !error; }
+      if (preview) {
+        if (!error && window.URL && URL.createObjectURL) {
+          preview.src = URL.createObjectURL(file);
+          preview.hidden = false;
+        } else { preview.hidden = true; preview.removeAttribute('src'); }
+      }
     });
   }
   var form = document.getElementById('registerForm');

@@ -34,6 +34,12 @@ def csrf(client, path="/login"):
 def post(client, path, data=None, **kw):
     data = dict(data or {})
     data["csrf_token"] = csrf(client)
+    # UTR registrations must upload a payment copy: attach a sample one
+    # unless the test explicitly passes payment_copy ("" = missing).
+    if (path == "/register-player" and data.get("fee_txn_ref")
+            and "payment_copy" not in data):
+        data["payment_copy"] = (io.BytesIO(PNG), "payment-copy.png")
+        kw.setdefault("content_type", "multipart/form-data")
     return client.post(path, data=data, follow_redirects=True, **kw)
 
 
@@ -202,7 +208,7 @@ check("admin sees registered players + total + photo",
       and b"Pending" in r.data)
 for pid in (1, 2, 3):
     r = post(c, f"/admin/players/{pid}/fee/verify")
-check("admin verifies fee payments", b"Fee payment verified" in r.data
+check("admin verifies fee payments", b"Payment approved and verified" in r.data
       and b"Entry Fee Payments" in r.data and b"Verified" in r.data)
 r = c.get("/")
 check("home count rises after fee verification",
@@ -488,7 +494,9 @@ check("UPI QR scanner: exact admin amount fixed in payload, scan + copy UI",
       and b"Open UPI app to pay" in r.data
       and b'inputmode="numeric"' in r.data
       and b'pattern="[0-9]{12}"' in r.data and b'maxlength="12"' in r.data
-      and b"auto-verifies instantly" in r.data)
+      and b"Upload Payment Copy" in r.data
+      and b"waiting admin approval" in r.data
+      and b"auto-verifies instantly" not in r.data)
 check("UPI QR helpers: payload exact, no QR when fee/UPI unset",
       auction.upi_payment_uri(200, "testcollege@okbank").startswith(
           "upi://pay?pa=testcollege%40okbank")
@@ -520,61 +528,103 @@ for _bad_utr in ("12345678901", "1234567890123", "UTR123456789", "12345abc9012")
           b"exactly 12 numbers" in r.data)
 r = post(guest, "/register-player",
          {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
+          "role": "Bowler", "fee_txn_ref": "123456789012",
+          "fee_confirmed": "yes", "payment_copy": ""})
+check("no payment copy -> registration blocked",
+      b"Upload your payment copy" in r.data
+      and b"Test Four" not in c.get("/admin/registered-players").data)
+r = post(guest, "/register-player",
+         {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
+          "role": "Bowler", "fee_txn_ref": "123456789012",
+          "fee_confirmed": "yes",
+          "payment_copy": (io.BytesIO(b"not an image"), "copy.txt")},
+         content_type="multipart/form-data")
+check("invalid payment copy file rejected",
+      b"Payment copy must be a PNG" in r.data
+      and b"Test Four" not in c.get("/admin/registered-players").data)
+r = post(guest, "/register-player",
+         {"name": "Test Four", "usn": "1NC24CS004", "gmail": "test4@gmail.com",
           "role": "Bowler", "fee_txn_ref": "1234 5678 9012",
           "fee_confirmed": "yes"})
-check("applicant pays during registration -> auto-verified instantly on UTR",
-      b"Payment auto-verified" in r.data
-      and b"instantly on UTR submission" in r.data
-      and b"now in the" in r.data and b"Players Pool" in r.data)
+check("payment copy + UTR -> waiting admin approval, not verified",
+      b"waiting admin approval" in r.data
+      and b"only after the admin approves" in r.data)
 with auction.app.app_context():
     _snap = auction.get_db().execute(
-        "SELECT fee_amount_snapshot, fee_txn_ref, fee_status, fee_paid,"
-        " fee_paid_at, fee_verified_at, fee_verification_method FROM players"
+        "SELECT id, fee_amount_snapshot, fee_txn_ref, fee_status, fee_paid,"
+        " fee_paid_at, fee_verified_at, fee_verification_method,"
+        " payment_copy FROM players"
         " WHERE usn='1NC24CS004'").fetchone()
-check("amount snapshot fixed, UTR cleaned, auto-verified with audit fields",
+check("amount snapshot, UTR cleaned, waiting approval, payment copy stored",
       _snap["fee_amount_snapshot"] == 200
       and _snap["fee_txn_ref"] == "123456789012"
-      and _snap["fee_status"] == "verified" and _snap["fee_paid"] == 1
-      and bool(_snap["fee_paid_at"]) and bool(_snap["fee_verified_at"])
-      and _snap["fee_verification_method"] == "utr_auto")
+      and _snap["fee_status"] == "paid_pending_verification"
+      and _snap["fee_paid"] == 1
+      and bool(_snap["fee_paid_at"]) and not _snap["fee_verified_at"]
+      and _snap["fee_verification_method"] == ""
+      and bool(_snap["payment_copy"])
+      and os.path.exists(os.path.join(_tmp, "uploads",
+                                      _snap["payment_copy"])))
 r = post(guest, "/register-player",
          {"name": "Test Dup", "usn": "1NC24CS099", "gmail": "dup@gmail.com",
           "role": "Bowler", "fee_txn_ref": "123456789012",
           "fee_confirmed": "yes"})
 check("duplicate UTR rejected", b"This UTR is already used" in r.data)
 r = c.get("/admin/registered-players")
-check("admin sees auto-verified: status, amount, UTR, paid/verified time",
-      b"Verified (auto-verified on UTR)" in r.data
-      and b"auto-verified instantly on UTR" in r.data
+check("admin sees waiting player: payment copy, amount, UTR, Approve/Reject",
+      b"Paid - waiting admin approval" in r.data
+      and b"View payment copy" in r.data
+      and b"payment-copy-thumb" in r.data
+      and _snap["payment_copy"].encode() in r.data
       and b"123456789012" in r.data and "₹200".encode() in r.data
-      and b"Paid at:" in r.data and b"Verified at:" in r.data
-      and b"Audit the college UPI account" in r.data
-      and b">Verify</button>" not in r.data
+      and b"Paid at:" in r.data
+      and b">Approve</button>" in r.data
       and b">Reject</button>" in r.data)
+check("waiting player not in pool, home count excludes waiting",
+      b"Test Four" not in c.get("/players").data
+      and b"<b>3</b><span>REGISTERED PLAYERS</span>" in c.get("/").data)
 r = c.get("/admin/registered-players?fee=paid")
-check("admin legacy paid-waiting filter empty after auto-verify",
-      b"Test Four" not in r.data
-      and b"No players in this entry fee status" in r.data)
+check("admin waiting-approval filter shows waiting player",
+      b"Test Four" in r.data)
 r = c.get("/admin/registered-players?fee=verified")
-check("admin verified filter shows auto-verified player",
-      b"Test Four" in r.data)
-r = c.get("/players")
-check("auto-verified player is in the pool instantly",
-      b"Test Four" in r.data)
-r = c.get("/")
-check("home count includes auto-verified player instantly",
-      b"<b>4</b><span>REGISTERED PLAYERS</span>" in r.data)
+check("admin verified filter excludes waiting player",
+      b"Test Four" not in r.data)
+# Branch + guest cannot approve
+_branch_appr = auction.app.test_client()
+login(_branch_appr, "cse", "branch123")
+r_branch = post(_branch_appr, f"/admin/players/{_snap['id']}/fee/verify")
+_guest_appr = auction.app.test_client()
+r_guest = post(_guest_appr, f"/admin/players/{_snap['id']}/fee/verify")
+check("branch and guest cannot approve payment",
+      r_branch.status_code == 403 and b"Please log in first" in r_guest.data
+      and b"Test Four" not in c.get("/players").data)
+r = post(c, f"/admin/players/{_snap['id']}/fee/verify")
+check("admin approve -> verified and in Players Pool + home count",
+      b"Payment approved and verified" in r.data
+      and b"Verified (admin approved)" in r.data
+      and b"Test Four" in c.get("/players").data
+      and b"<b>4</b><span>REGISTERED PLAYERS</span>" in c.get("/").data)
 post(guest, "/register-player",
      {"name": "Test Five", "usn": "1NC24CS005", "gmail": "test5@gmail.com",
       "role": "Batsman", "fee_txn_ref": "987654321098", "fee_confirmed": "yes"})
-r = c.get("/players")
-check("second UTR player auto-verified into pool", b"Test Five" in r.data)
+check("second payment-copy player waits, not in pool",
+      b"Test Five" not in c.get("/players").data)
 r = post(c, "/admin/players/5/fee/reject")
-check("admin rejects auto-verified payment (fake UTR audit)",
-      b"Fee payment rejected" in r.data and b"Rejected" in r.data)
-r = c.get("/players")
-check("rejected auto-verified player removed from pool",
-      b"Test Five" not in r.data)
+check("admin rejects waiting payment",
+      b"Payment rejected" in r.data and b"Rejected" in r.data)
+check("rejected player not in pool", b"Test Five" not in c.get("/players").data)
+# Rejected player re-registers same USN with new payment copy + UTR
+r = post(guest, "/register-player",
+         {"name": "Test Five", "usn": "1NC24CS005",
+          "gmail": "test5@gmail.com", "role": "Batsman",
+          "fee_txn_ref": "987654321099", "fee_confirmed": "yes"})
+check("rejected player re-registers same USN, waiting approval again",
+      b"waiting admin approval" in r.data
+      and b"Total registered: 5" in c.get("/admin/registered-players").data
+      and b"Test Five" not in c.get("/players").data)
+r = post(c, "/admin/players/5/fee/reject")
+check("admin rejects re-uploaded payment again",
+      b"Payment rejected" in r.data)
 # Legacy paid-pending row: admin Verify still works for it.
 import sqlite3 as _legacy_sqlite3
 _legacy_db = _legacy_sqlite3.connect(os.environ["DATABASE_PATH"])
@@ -583,16 +633,16 @@ _legacy_db.execute(
     " fee_verified_at=NULL, fee_verification_method='' WHERE id=5")
 _legacy_db.commit(); _legacy_db.close()
 r = c.get("/admin/registered-players")
-check("legacy paid-pending row shows Verify button again",
-      b"Paid - waiting verification" in r.data
-      and b">Verify</button>" in r.data)
+check("legacy paid-pending row shows Approve button again",
+      b"Paid - waiting admin approval" in r.data
+      and b">Approve</button>" in r.data)
 r = post(c, "/admin/players/5/fee/verify")
-check("admin verifies legacy pending payment",
-      b"Fee payment verified" in r.data
+check("admin approves legacy pending payment",
+      b"Payment approved and verified" in r.data
       and b"Test Five" in c.get("/players").data)
 r = post(c, "/admin/players/5/fee/reject")
-check("admin rejects again after legacy verify",
-      b"Fee payment rejected" in r.data
+check("admin rejects again after legacy approve",
+      b"Payment rejected" in r.data
       and b"Test Five" not in c.get("/players").data)
 
 # Stop control on a fresh room; player pool contains only real registrations
@@ -703,31 +753,40 @@ r = post(mail_guest, "/register-player",
          {"name": "Mail Test", "usn": "1NC24CS006", "gmail": "mailtest@gmail.com",
           "role": "All-rounder", "fee_txn_ref": "555000111000",
           "fee_confirmed": "yes"})
-check("registration sends confirmation email to player Gmail",
+check("registration sends payment-submitted mail to player Gmail",
       len(_sent) == 1 and _sent[0]["gmail"] == "mailtest@gmail.com"
       and _sent[0]["name"] == "Mail Test" and _sent[0]["usn"] == "1NC24CS006"
       and _sent[0]["role"] == "All-rounder"
       and b"registration and payment-copy email has been sent to mailtest@gmail.com" in r.data)
 _subject, _text, _html = auction.build_registration_email(_sent[0])
-check("confirmation email content: subject, name, USN, role, fee status",
-      "Registration Successful" in _subject and "Payment Verified" in _subject and "NPL" in _subject
+check("submission mail content: waiting approval, amount + UTR, not verified",
+      "Waiting" in _subject and "Admin Approval" in _subject
       and "Mail Test" in _text and "1NC24CS006" in _text
-      and "All-rounder" in _html and "auto-verified instantly" in _text
-      and "Payment status: Verified" in _text
-      and _sent[0]["fee_status"] == "verified"
-      and _sent[0]["fee_verification_method"] == "utr_auto"
+      and "All-rounder" in _html and "waiting admin approval" in _text
+      and "not in the Players Pool yet" in _text
+      and _sent[0]["fee_status"] == "paid_pending_verification"
       and "\u20b9200" in _text and "555000111000" in _text
       and "payment copy" in _text.lower())
-check("attractive verified mail HTML: badge, payment box, card, footer",
-      "PAYMENT VERIFIED" in _html and "PAYMENT COPY" in _html
+check("attractive submission mail HTML: badge, payment box, card, footer",
+      "WAITING ADMIN APPROVAL" in _html and "PAYMENT COPY" in _html
       and "PLAYER DETAILS" in _html and "WHAT NEXT" in _html
       and "Nagarjuna" in _html and "Premier League" in _html
       and "#0E2455" in _html and "#F6872A" in _html
       and "max-width:600px" in _html and "@media" in _html
       and "Mail Test" in _html and "1NC24CS006" in _html
       and "555000111000" in _html and "\u20b9200" in _html
-      and "Verified" in _html
+      and "Waiting admin approval" in _html
       and "Devanahalli, Bengaluru" in _html)
+
+_vsubject, _vtext, _vhtml = auction.build_registration_email(
+    {**_sent[0], "fee_status": "verified",
+     "fee_verification_method": "admin",
+     "fee_verified_at": "2026-12-24 19:36:00"})
+check("attractive verified mail: admin approved, badge, pool, amount+UTR",
+      "Payment Verified" in _vsubject
+      and "Admin approved your payment" in _vtext
+      and "PAYMENT VERIFIED" in _vhtml and "Players Pool" in _vtext
+      and "555000111000" in _vtext)
 
 def _boom(player):
     raise RuntimeError("mail down")
@@ -737,7 +796,7 @@ r = post(mail_guest, "/register-player",
           "role": "Bowler", "fee_txn_ref": "555000222000",
           "fee_confirmed": "yes"})
 check("email failure does not break registration, no false sent claim",
-      b"Registration successful" in r.data
+      b"Registration submitted" in r.data
       and b"email has been sent" not in r.data
       and b"Mail Fail" in c.get("/admin/registered-players").data)
 auction.send_registration_confirmation = _real_sender
@@ -753,7 +812,7 @@ r = post(mail_guest, "/register-player",
           "role": "Batsman", "fee_txn_ref": "555000333000",
           "fee_confirmed": "yes"})
 check("no email config: registration still succeeds, no false sent claim",
-      b"Registration successful" in r.data
+      b"Registration submitted" in r.data
       and b"email has been sent" not in r.data)
 
 # Players page: registered-player cards, click-for-details, Gmail privacy
@@ -804,8 +863,8 @@ check("players page shows Gmail + manage link to admin only",
       b"mailtest@gmail.com" in r.data and b"Gmail (admin only)" in r.data
       and b"Manage in Registered Players" in r.data)
 r = b.get("/players")
-check("players pool includes auto-verified gallery players",
-      b"Sold Star" in r.data and b"Mail Test" in r.data)
+check("players pool excludes waiting-approval gallery player",
+      b"Sold Star" in r.data and b"Mail Test" not in r.data)
 
 # Global base price: admin updates -> EVERY player changes
 def _base_prices():
@@ -854,7 +913,7 @@ r = post(_guest_bp, "/register-player",
           "fee_txn_ref": "555000444000", "fee_confirmed": "yes"})
 _prices, _ = _base_prices()
 check("new registration gets current global base price",
-      b"Registration successful" in r.data and _prices["1NC24CS011"] == 250)
+      b"Registration submitted" in r.data and _prices["1NC24CS011"] == 250)
 _d = _sqlite3.connect(os.environ["DATABASE_PATH"])
 _sold_id = _d.execute(
     "SELECT id FROM players WHERE usn='1NC24CS010'").fetchone()[0]
@@ -1019,6 +1078,11 @@ check("cloudinary: mocked signed upload returns secure_url + public_id",
       and b'name="signature"' in _cloud_calls[-1][1]
       and b'name="api_key"' in _cloud_calls[-1][1]
       and PNG in _cloud_calls[-1][1])
+_url2, _pid2 = auction.cloudinary_upload(
+    PNG, "pay.png", "image/png", config=_cfg, opener=_fake_cloud_opener,
+    folder="npl-payment-copies")
+check("cloudinary: payment copy upload uses npl-payment-copies folder",
+      b"npl-payment-copies/" in _cloud_calls[-1][1])
 check("cloudinary: mocked destroy ok, unconfigured destroy is no-op",
       auction.cloudinary_destroy("npl-players/xyz", config=_cfg,
                                  opener=_fake_cloud_opener) is True
@@ -1033,8 +1097,11 @@ _real_cfg, _real_up, _real_destroy = (auction.cloudinary_config,
 _destroyed = []
 auction.cloudinary_config = lambda env=None: _cfg
 auction.cloudinary_upload = lambda data, fn, ct="image/jpeg", **kw: (
-    "https://res.cloudinary.com/mycloud/image/upload/v1/npl-players/reg1.jpg",
-    "npl-players/reg1")
+    ("https://res.cloudinary.com/mycloud/image/upload/v1/"
+     "npl-payment-copies/pay1.jpg", "npl-payment-copies/pay1")
+    if kw.get("folder") == "npl-payment-copies" else
+    ("https://res.cloudinary.com/mycloud/image/upload/v1/npl-players/reg1.jpg",
+     "npl-players/reg1"))
 auction.cloudinary_destroy = lambda pid, **kw: _destroyed.append(pid) or True
 try:
     _cg = auction.app.test_client()
@@ -1045,24 +1112,31 @@ try:
               "photo": (io.BytesIO(PNG), "cloud.png")},
              content_type="multipart/form-data")
     check("cloudinary: registration with photo succeeds via Cloudinary",
-          b"Registration successful" in r.data)
+          b"Registration submitted" in r.data)
     with auction.app.app_context():
         _row = auction.get_db().execute(
-            "SELECT id, photo, photo_public_id FROM players WHERE usn=?",
+            "SELECT id, photo, photo_public_id, payment_copy,"
+            " payment_copy_public_id, fee_status FROM players WHERE usn=?",
             ("1NC24CS777",)).fetchone()
-    check("cloudinary: DB stores secure_url + public_id",
+    check("cloudinary: DB stores photo + payment copy URLs/public_ids",
           _row["photo"].startswith("https://res.cloudinary.com/")
-          and _row["photo_public_id"] == "npl-players/reg1")
+          and _row["photo_public_id"] == "npl-players/reg1"
+          and _row["payment_copy"].endswith("/npl-payment-copies/pay1.jpg")
+          and _row["payment_copy_public_id"] == "npl-payment-copies/pay1"
+          and _row["fee_status"] == "paid_pending_verification")
     _ca = auction.app.test_client()
     login(_ca, "admin", "admin123")
     r = _ca.get("/admin/registered-players")
-    check("cloudinary: admin page displays Cloudinary photo URL",
+    check("cloudinary: admin page displays photo + payment copy URLs",
           b"res.cloudinary.com/mycloud/image/upload/v1/npl-players/reg1.jpg"
-          in r.data)
+          in r.data
+          and b"npl-payment-copies/pay1.jpg" in r.data
+          and b"View payment copy" in r.data)
     r = post(_ca, f"/admin/players/{_row['id']}/delete",
              {"confirm_delete": "1"})
-    check("cloudinary: deleting player destroys Cloudinary asset",
-          _destroyed == ["npl-players/reg1"]
+    check("cloudinary: deleting player destroys photo + payment copy",
+          sorted(_destroyed) == ["npl-payment-copies/pay1",
+                                 "npl-players/reg1"]
           and b"Cloud Test" not in _ca.get("/admin/registered-players").data)
 finally:
     auction.cloudinary_config = _real_cfg
@@ -1120,7 +1194,7 @@ r = post(_rg, "/register-player",
           "gmail": "deleteme2@gmail.com", "role": "Bowler",
           "fee_txn_ref": "900000111000", "fee_confirmed": "yes"})
 check("same USN can register again fresh after database delete",
-      b"Registration successful" in r.data
+      b"Registration submitted" in r.data
       and b"Delete Me Again" in _da.get("/admin/registered-players").data)
 
 
@@ -1156,21 +1230,22 @@ try:
               "gmail": "paycopy@gmail.com", "role": "Batsman",
               "fee_txn_ref": "901000111000", "fee_confirmed": "yes"})
     _mail = _brevo_calls[-1] if _brevo_calls else {}
-    check("after payment: Brevo registration mail with amount+UTR copy",
+    check("after payment copy+UTR: submission mail waiting admin approval",
           len(_brevo_calls) == 1
           and _mail["to"][0]["email"] == "paycopy@gmail.com"
-          and "Registration Successful" in _mail["subject"]
-          and "Payment Verified" in _mail["subject"]
+          and "Waiting" in _mail["subject"]
+          and "Admin Approval" in _mail["subject"]
           and "Pay Copy" in _mail["textContent"]
           and "1NC24CS901" in _mail["textContent"]
           and "₹200" in _mail["textContent"]
           and "901000111000" in _mail["textContent"]
-          and "auto-verified instantly" in _mail["textContent"]
-          and "PAYMENT VERIFIED" in _mail["htmlContent"]
+          and "waiting admin approval" in _mail["textContent"]
+          and "WAITING ADMIN APPROVAL" in _mail["htmlContent"]
           and "PAYMENT COPY" in _mail["htmlContent"]
           and "901000111000" in _mail["htmlContent"]
-          and "Payment status: Verified" in _mail["textContent"]
-          and b"registration and payment-copy email has been sent" in r.data)
+          and b"registration and payment-copy email has been sent" in r.data
+          and b"Pay Copy" not in auction.app.test_client().get(
+              "/players", follow_redirects=True).data)
 
     check("no payment submitted: no registered confirmation mail",
           auction.send_registration_confirmation(
@@ -1185,20 +1260,31 @@ try:
     _edb.close()
     _ma = auction.app.test_client()
     login(_ma, "admin", "admin123")
+    check("waiting player: no confirmation mail flag, not in pool",
+          b"Pay Copy" not in _ma.get("/players").data
+          and b"Paid - waiting admin approval"
+          in _ma.get("/admin/registered-players").data)
+    r = post(_ma, f"/admin/players/{_pay_id}/fee/verify", {})
+    _mail = _brevo_calls[-1]
     _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
     _flag = _edb.execute(
         "SELECT confirmation_mail_sent, confirmation_mail_sent_at,"
         " confirmation_mail_attempts FROM players WHERE id=?",
         (_pay_id,)).fetchone()
     _edb.close()
-    check("UTR auto-verify: confirmation mail flag recorded sent",
-          _flag[0] == 1 and bool(_flag[1]) and _flag[2] >= 1
+    check("admin approve: verified mail sent, flag recorded, in pool",
+          len(_brevo_calls) == 2
+          and "Payment Verified" in _mail["subject"]
+          and "Admin approved your payment" in _mail["textContent"]
+          and "901000111000" in _mail["textContent"]
+          and _flag[0] == 1 and bool(_flag[1]) and _flag[2] >= 1
           and b"Mail sent" in _ma.get("/admin/registered-players").data
           and b"Resend confirmation mail"
-          in _ma.get("/admin/registered-players").data)
+          in _ma.get("/admin/registered-players").data
+          and b"Pay Copy" in _ma.get("/players").data)
     r = post(_ma, f"/admin/players/{_pay_id}/fee/verify", {})
     check("admin re-verify already verified: no duplicate mail",
-          len(_brevo_calls) == 1
+          len(_brevo_calls) == 2
           and b"already verified" in r.data
           and b"no duplicate" in r.data)
     # Legacy paid-pending row: admin manual Verify must send mail.
@@ -1215,7 +1301,7 @@ try:
     r = post(_ma, f"/admin/players/{_legacy_id}/fee/verify", {})
     _mail = _brevo_calls[-1]
     check("admin manual verify legacy: verified confirmation mail sent",
-          len(_brevo_calls) == 2
+          len(_brevo_calls) == 3
           and _mail["to"][0]["email"] == "legacyverify@gmail.com"
           and "Payment Verified" in _mail["subject"]
           and "₹200" in _mail["textContent"]
@@ -1224,7 +1310,7 @@ try:
           and b"confirmation email has been sent" in r.data)
     r = post(_ma, f"/admin/players/{_legacy_id}/fee/verify", {})
     check("admin manual re-verify: still no duplicate mail",
-          len(_brevo_calls) == 2 and b"no duplicate" in r.data)
+          len(_brevo_calls) == 3 and b"no duplicate" in r.data)
     # Brevo failure at verification: verified, flag unsent, resend works.
     def _fail_urlopen(req, timeout=None):
         raise RuntimeError("brevo down")
@@ -1233,17 +1319,23 @@ try:
              {"name": "Mail Retry", "usn": "1NC24CS906",
               "gmail": "mailretry@gmail.com", "role": "Batsman",
               "fee_txn_ref": "906000111000", "fee_confirmed": "yes"})
+    _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
+    _retry_id = _edb.execute(
+        "SELECT id FROM players WHERE usn='1NC24CS906'").fetchone()[0]
+    _edb.close()
+    # Admin approves while Brevo is down: verified, mail flag unsent.
+    r = post(_ma, f"/admin/players/{_retry_id}/fee/verify", {})
     auction.urllib.request.urlopen = _fake_urlopen
     _edb = _sqlite3.connect(os.environ["DATABASE_PATH"])
     _retry_row = _edb.execute(
         "SELECT id, fee_status, confirmation_mail_sent FROM players"
         " WHERE usn='1NC24CS906'").fetchone()
     _edb.close()
-    check("mail fails at UTR verify: player verified, mail flag unsent",
-          b"Registration successful" in r.data
+    check("mail fails at admin approval: player verified, flag unsent",
+          b"Payment approved and verified" in r.data
           and b"email has been sent" not in r.data
           and _retry_row[1] == "verified" and _retry_row[2] == 0
-          and len(_brevo_calls) == 2
+          and len(_brevo_calls) == 3
           and b"Mail not sent" in _ma.get("/admin/registered-players").data)
     r = post(_ma,
              f"/admin/players/{_retry_row[0]}/resend-confirmation-mail", {})
@@ -1285,7 +1377,7 @@ try:
         (_retry_row[0],)).fetchone()[0]
     _edb.close()
     check("admin resend confirmation mail: verified player gets mail",
-          len(_brevo_calls) == 4
+          len(_brevo_calls) == 5
           and _brevo_calls[-1]["to"][0]["email"] == "mailretry@gmail.com"
           and "Payment Verified" in _brevo_calls[-1]["subject"]
           and "906000111000" in _brevo_calls[-1]["textContent"]
@@ -1308,7 +1400,7 @@ try:
     check("admin resend anytime: already-sent verified player gets mail again",
           b"resend the confirmation mail anytime" in _admin_page
           and _admin_page.count(b"Resend confirmation mail") >= 3
-          and len(_brevo_calls) == 5
+          and len(_brevo_calls) == 6
           and _brevo_calls[-1]["to"][0]["email"] == "paycopy@gmail.com"
           and "Payment Verified" in _brevo_calls[-1]["subject"]
           and "₹200" in _brevo_calls[-1]["textContent"]
@@ -1328,7 +1420,7 @@ try:
     r = post(_ma,
              f"/admin/players/{_pending_id}/resend-confirmation-mail", {})
     check("admin resend unverified: blocked, no confirmation mail",
-          len(_brevo_calls) == 5
+          len(_brevo_calls) == 6
           and b"is not verified yet" in r.data
           and b"no confirmation" in r.data
           and b"Player is not verified yet"
@@ -1342,7 +1434,7 @@ try:
     r_guest = post(
         _guest, f"/admin/players/{_pay_id}/resend-confirmation-mail", {})
     check("resend confirmation mail: branch and guest blocked",
-          len(_brevo_calls) == 5
+          len(_brevo_calls) == 6
           and r_branch.status_code == 403
           and b"Please log in first" in r_guest.data)
 
