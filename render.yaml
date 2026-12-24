@@ -2,12 +2,12 @@
 # Deploy: render.com -> New -> Blueprint -> select GitHub repo
 # NITINKUMAR-H/NPL-Auction-Page (branch: main). Render reads this file.
 #
-# IMPORTANT - data on the free plan: Render's FREE plan has no persistent
-# disk, so the SQLite database and uploaded player photos are EPHEMERAL.
-# They reset on every restart/redeploy (and free services sleep when idle).
-# That is fine for testing the live link. For the real auction, upgrade the
-# service to a paid plan, add a Persistent Disk mounted at /var/data, and set
-# DATA_DIR=/var/data (the app then keeps its database + uploads there).
+# IMPORTANT - database: set DATABASE_URL (Neon PostgreSQL pooled connection
+# string) in Render -> Environment so players/rooms/bids/results survive
+# restarts and redeploys. Without it the app falls back to a local SQLite
+# file, which on the FREE plan is EPHEMERAL and resets on restart/redeploy.
+# Uploaded player photos are still ephemeral on the free plan until object
+# storage (e.g. Cloudinary) is connected.
 services:
   - type: web
     name: nagarjuna-premier-league
@@ -36,6 +36,11 @@ services:
       # blocks SMTP). Set both in Render -> Environment after verifying a
       # sender in Brevo. Until then registrations still work, email is
       # simply skipped. See README "Confirmation email (Brevo)".
+      # Neon PostgreSQL pooled connection string (see README
+      # "Database (Neon PostgreSQL)"). Paste it in Render -> Environment;
+      # never commit it to GitHub or send it in chat.
+      - key: DATABASE_URL
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: MAIL_FROM

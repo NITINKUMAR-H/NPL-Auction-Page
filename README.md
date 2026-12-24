@@ -6,7 +6,8 @@ Event: **Nagarjuna Premier League** — the NCET player auction.
 
 - **Frontend:** HTML / CSS / JavaScript (vanilla, no build step)
 - **Backend:** Python + Flask
-- **Database:** SQLite (one file, created automatically)
+- **Database:** PostgreSQL on Neon when `DATABASE_URL` is set (production);
+  SQLite file fallback for local dev/tests when it is not set
 - **Interface:** same as NCET Lost & Found (LostLink) — Deep Navy `#0E2455`
   + NCET Orange `#F6872A` / Deep Orange `#F05819`, glass hero and stat cards,
   orange-gold headline (orange gradient for Bid / Join / Register buttons).
@@ -247,16 +248,36 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 4. Every future `git push` to `main` auto-deploys on Render.
 
 > **Warning — free plan data resets:** Render's **free** plan has **no
-> persistent disk**, so the SQLite database and uploaded player photos are
-> **ephemeral**: they are lost on every restart/redeploy, and the free
-> service sleeps when idle (first open after sleep takes ~a minute).
-> Free is fine for testing and showing the link. **For the real auction day,
-> do not rely on the free plan** — upgrade the service to a paid plan, add a
-> **Persistent Disk** mounted at `/var/data`, and set env var
-> `DATA_DIR=/var/data` so registrations, payments and results survive
-> restarts. (The app also honours `DATABASE_PATH` / `UPLOAD_DIR` /
-> `INSTANCE_DIR` if you need custom paths.) For a big multi-college
-> deployment, move to PostgreSQL + object storage later.
+> persistent disk**. With `DATABASE_URL` set (Neon PostgreSQL, below) the
+> **database survives** restarts/redeploys, but uploaded player **photos are
+> still ephemeral** until object storage (e.g. Cloudinary) is connected.
+> Without `DATABASE_URL` the app uses a local SQLite file that resets on
+> every restart/redeploy. The free service also sleeps when idle (first
+> open after sleep takes ~a minute).
+
+### Database (Neon PostgreSQL) — permanent data
+
+Production data (players, fee payments, rooms, bids, results, settings)
+lives in a free **Neon PostgreSQL** database, connected through one
+environment variable. Local runs without it keep using SQLite.
+
+1. Create a free account at **neon.tech** and create a project
+   (for example `NPL-Auction-Data`).
+2. On the "Your project is ready" screen click
+   **"Just give me the connection strings"**.
+3. Copy the **pooled** connection string (the host contains `-pooler`;
+   it looks like `postgresql://...@...-pooler....neon.tech/...?sslmode=require`).
+4. In Render → your service → **Environment**, add
+   `DATABASE_URL` = that pooled connection string. Save — Render redeploys.
+   **Never paste the connection string in chat or commit it to GitHub.**
+5. Open the live link and log in as admin. Tables and the admin/branch
+   logins are created automatically on first start; then set the
+   registration fee/UPI and base price again in the Admin Dashboard
+   (the old ephemeral SQLite data does not carry over).
+
+Notes: Neon free compute sleeps when idle and wakes on the next query
+(the app retries the first connection once). Player photos still reset
+on Render free until Cloudinary/object storage is connected.
 
 ### Confirmation email (Brevo) — player gets a mail on registering
 
