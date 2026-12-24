@@ -31,12 +31,13 @@
   <h2>Delete players</h2>
   <p class="muted">Delete one player with the Delete button in their row, or
      delete <strong>all {{ total }} registered players</strong> for a clean
-     start. This also removes their bids, room entries, results and uploaded
-     photos. Rooms, admin/branch logins and fee/UPI settings are kept.
-     Deleting is blocked while an auction is live — stop or finish it first.
-     This cannot be undone.</p>
+     start. Deleting permanently removes the player from the database, along
+     with their bids, room entries, results and uploaded photos — the same
+     USN can then register again fresh. Rooms, admin/branch logins and
+     fee/UPI settings are kept. Deleting is blocked while an auction is
+     live — stop or finish it first. This cannot be undone.</p>
   <form method="post" action="{{ url_for('admin_delete_all_players') }}"
-        onsubmit="return confirm('Delete ALL {{ total }} registered players completely? This cannot be undone.');">
+        onsubmit="return confirm('Delete ALL {{ total }} registered players permanently from the database? This cannot be undone.');">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="confirm_delete" value="1">
     <button class="btn btn-danger" type="submit">Delete All Players</button>
@@ -68,7 +69,7 @@
 </div></td>
 <td><form method="post" action="{{ url_for('admin_delete_player', player_id=p.id) }}"
       data-player-name="{{ p.name }}"
-      onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' completely? This cannot be undone.');">
+      onsubmit="return confirm('Delete player ' + this.dataset.playerName + ' permanently from the database? This cannot be undone.');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="confirm_delete" value="1">
   <button class="btn btn-small btn-danger" type="submit">Delete</button></form></td></tr>

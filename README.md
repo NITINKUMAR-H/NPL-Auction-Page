@@ -165,8 +165,11 @@ database. Clean them from the website itself:
 
 1. Log in as **admin** → **Admin → Registered Players**.
 2. Click **Delete** in a player's row to delete that one player, or
-   **Delete All Players** to delete every registered player completely
-   (their bids, room entries, results and uploaded photos go too).
+   **Delete All Players** to delete every registered player. Deleting is a
+   permanent database delete (Neon PostgreSQL on Render, SQLite locally) —
+   not just hiding from the list: the player row, their bids, room entries,
+   results and uploaded photo are removed, any sold amount is refunded to
+   the buying branch, and the same USN can register again fresh.
 3. Rooms, admin/branch logins and fee/UPI settings are kept. Deleting is
    blocked while an auction is live — stop or finish that auction first.
 

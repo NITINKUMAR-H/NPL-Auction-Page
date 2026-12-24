@@ -1402,13 +1402,23 @@ def admin_fee_decision(player_id, action):
 
 
 def _delete_players(db, player_ids):
-    """Delete players plus their bids/room entries/photos, FK-safe.
+    """Permanently DELETE players from the database, FK-safe, one transaction.
 
-    Rooms, branch/admin logins and fee/UPI settings are kept. Sold amounts
-    are refunded to the buying branch's purse in that room, and any room
-    pointing at a deleted current player is cleared (a stopped room whose
-    current player was deleted is marked finished, so it cannot be resumed
-    into a broken state).
+    This is a real database delete (Neon PostgreSQL in production, SQLite
+    locally) — never a soft-delete/hide: the players rows are removed, so
+    the same USN can register again fresh. Their bids and room entries
+    (results/history) are deleted too, sold amounts are refunded to the
+    buying branch's purse in that room, any room pointing at a deleted
+    current player is cleared (a stopped room whose current player was
+    deleted is marked finished, so it cannot be resumed into a broken
+    state), and photos are removed after the commit. Rooms, branch/admin
+    logins and fee/UPI settings are kept.
+
+    Everything runs in a single transaction: PostgreSQL connections are
+    autocommit, so BEGIN is issued explicitly there (SQLite opens its
+    transaction on the first write); any failure rolls the whole delete
+    back instead of leaving a half-deleted player. The deleted-row count
+    is verified before committing.
     """
     if not player_ids:
         return 0
@@ -1416,29 +1426,42 @@ def _delete_players(db, player_ids):
     photos = [(row["photo"], row["photo_public_id"]) for row in db.execute(
         f"SELECT photo, photo_public_id FROM players WHERE id IN ({marks})",
         player_ids) if row["photo"]]
-    for row in db.execute(
-            f"SELECT room_id, sold_to_branch_id, sold_amount FROM room_players"
-            f" WHERE player_id IN ({marks}) AND status='sold'"
-            f" AND sold_to_branch_id IS NOT NULL AND sold_amount IS NOT NULL",
-            player_ids):
+    if db.is_postgres:
+        db.execute("BEGIN")
+    try:
+        for row in db.execute(
+                f"SELECT room_id, sold_to_branch_id, sold_amount"
+                f" FROM room_players WHERE player_id IN ({marks})"
+                f" AND status='sold' AND sold_to_branch_id IS NOT NULL"
+                f" AND sold_amount IS NOT NULL",
+                player_ids):
+            db.execute(
+                "UPDATE room_branches SET purse_remaining = purse_remaining + ?"
+                " WHERE room_id=? AND branch_id=?",
+                (row["sold_amount"], row["room_id"], row["sold_to_branch_id"]))
         db.execute(
-            "UPDATE room_branches SET purse_remaining = purse_remaining + ?"
-            " WHERE room_id=? AND branch_id=?",
-            (row["sold_amount"], row["room_id"], row["sold_to_branch_id"]))
-    db.execute(
-        "UPDATE rooms SET status='finished', current_bid=0,"
-        " leading_branch_id=NULL"
-        f" WHERE status='stopped' AND current_player_id IN ({marks})",
-        player_ids)
-    db.execute(
-        "UPDATE rooms SET current_player_id=NULL, current_bid=0,"
-        f" leading_branch_id=NULL WHERE current_player_id IN ({marks})",
-        player_ids)
-    db.execute(f"DELETE FROM bids WHERE player_id IN ({marks})", player_ids)
-    db.execute(f"DELETE FROM room_players WHERE player_id IN ({marks})",
-               player_ids)
-    cur = db.execute(f"DELETE FROM players WHERE id IN ({marks})", player_ids)
-    db.commit()
+            "UPDATE rooms SET status='finished', current_bid=0,"
+            " leading_branch_id=NULL"
+            f" WHERE status='stopped' AND current_player_id IN ({marks})",
+            player_ids)
+        db.execute(
+            "UPDATE rooms SET current_player_id=NULL, current_bid=0,"
+            f" leading_branch_id=NULL WHERE current_player_id IN ({marks})",
+            player_ids)
+        db.execute(f"DELETE FROM bids WHERE player_id IN ({marks})", player_ids)
+        db.execute(f"DELETE FROM room_players WHERE player_id IN ({marks})",
+                   player_ids)
+        cur = db.execute(f"DELETE FROM players WHERE id IN ({marks})",
+                         player_ids)
+        deleted = cur.rowcount
+        if deleted != len(player_ids):
+            raise RuntimeError(
+                f"Player delete removed {deleted} of {len(player_ids)} rows; "
+                "rolled back, nothing was deleted.")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     for photo, public_id in photos:
         # Cloudinary photo: delete the remote asset (best effort; a failure
         # never blocks the player deletion already committed above).
@@ -1453,7 +1476,7 @@ def _delete_players(db, player_ids):
                 os.remove(os.path.join(UPLOAD_DIR, name))
             except OSError:
                 pass
-    return cur.rowcount
+    return deleted
 
 
 def _live_room_blocking(db, player_ids=None):
@@ -1495,7 +1518,8 @@ def admin_delete_player(player_id):
               "live. Stop or finish that auction first, then delete.", "error")
         return redirect(url_for("admin_registered_players"))
     _delete_players(db, [player_id])
-    flash(f"Player {player['name']} deleted completely.", "success")
+    flash(f"Player {player['name']} deleted completely from the database.",
+          "success")
     return redirect(url_for("admin_registered_players"))
 
 
@@ -1522,8 +1546,8 @@ def admin_delete_all_players():
         flash("There are no registered players to delete.", "success")
         return redirect(url_for("admin_registered_players"))
     deleted = _delete_players(db, player_ids)
-    flash(f"All {deleted} registered players deleted completely. "
-          "Rooms, logins and fee settings are kept.", "success")
+    flash(f"All {deleted} registered players deleted completely from the "
+          "database. Rooms, logins and fee settings are kept.", "success")
     return redirect(url_for("admin_registered_players"))
 
 

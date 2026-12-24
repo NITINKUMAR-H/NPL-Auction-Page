@@ -541,8 +541,20 @@ check("delete without confirmation does nothing",
       and b"Total registered: 5" in c.get("/admin/registered-players").data)
 r = post(c, "/admin/players/5/delete", {"confirm_delete": "1"})
 check("admin deletes one player completely",
-      b"deleted completely" in r.data and b"Total registered: 4" in r.data
+      b"deleted completely from the database" in r.data
+      and b"Total registered: 4" in r.data
       and b"1NC24CS005" not in r.data)
+import sqlite3 as _del_sqlite3
+_del_db = _del_sqlite3.connect(os.environ["DATABASE_PATH"])
+check("per-player delete removes the row from the database (not hidden)",
+      _del_db.execute("SELECT COUNT(*) FROM players WHERE id=5"
+                      " OR usn='1NC24CS005'").fetchone()[0] == 0
+      and _del_db.execute("SELECT COUNT(*) FROM bids WHERE player_id=5")
+      .fetchone()[0] == 0
+      and _del_db.execute(
+          "SELECT COUNT(*) FROM room_players WHERE player_id=5")
+      .fetchone()[0] == 0)
+_del_db.close()
 r = c.get("/admin/registered-players")
 check("delete buttons shown to admin",
       b"Delete All Players" in r.data and b">Delete</button>" in r.data)
@@ -563,8 +575,20 @@ check("per-player delete blocked during live auction",
 post(c, "/admin/rooms/3/stop")
 r = post(c, "/admin/players/delete-all", {"confirm_delete": "1"})
 check("admin deletes all players after stopping auction",
-      b"All 4 registered players deleted completely" in r.data
+      b"All 4 registered players deleted completely from the database"
+      in r.data
       and b"Total registered: 0" in r.data and b"Test One" not in r.data)
+_del_db = _del_sqlite3.connect(os.environ["DATABASE_PATH"])
+check("delete all empties players/bids/room_players tables in database",
+      _del_db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 0
+      and _del_db.execute("SELECT COUNT(*) FROM bids").fetchone()[0] == 0
+      and _del_db.execute("SELECT COUNT(*) FROM room_players")
+      .fetchone()[0] == 0)
+check("delete all refunds sold amounts to branch purses in database",
+      _del_db.execute(
+          "SELECT MIN(purse_remaining) FROM room_branches WHERE room_id=1")
+      .fetchone()[0] == 10000)
+_del_db.close()
 r = c.get("/")
 check("home count back to 0 after delete all",
       b"<b>0</b><span>REGISTERED PLAYERS</span>" in r.data
@@ -950,5 +974,59 @@ finally:
     auction.cloudinary_config = _real_cfg
     auction.cloudinary_upload = _real_up
     auction.cloudinary_destroy = _real_destroy
+
+# Admin delete = permanent database delete: sold player with a bid is
+# removed from players/bids/room_players, purse refunded, USN freed.
+_del_db = _sqlite3.connect(os.environ["DATABASE_PATH"])
+_cse_id = _del_db.execute(
+    "SELECT id FROM users WHERE username='cse'").fetchone()[0]
+_cur = _del_db.execute(
+    "INSERT INTO players(name,usn,gmail,role,base_price,fee_status,fee_paid)"
+    " VALUES(?,?,?,?,?,?,1)",
+    ("Delete Me", "1NC24CS900", "deleteme@gmail.com", "Batsman", 100,
+     "verified"))
+_del_pid = _cur.lastrowid
+_del_db.execute(
+    "INSERT INTO room_players(room_id,player_id,order_no,status,"
+    "sold_to_branch_id,sold_amount) VALUES(1,?,98,'sold',?,400)",
+    (_del_pid, _cse_id))
+_del_db.execute(
+    "INSERT INTO bids(room_id,player_id,branch_id,amount) VALUES(1,?,?,400)",
+    (_del_pid, _cse_id))
+_del_db.execute(
+    "UPDATE room_branches SET purse_remaining=purse_remaining-400"
+    " WHERE room_id=1 AND branch_id=?", (_cse_id,))
+_purse_before = _del_db.execute(
+    "SELECT purse_remaining FROM room_branches WHERE room_id=1"
+    " AND branch_id=?", (_cse_id,)).fetchone()[0]
+_del_db.commit(); _del_db.close()
+_da = auction.app.test_client()
+login(_da, "admin", "admin123")
+r = post(_da, f"/admin/players/{_del_pid}/delete", {"confirm_delete": "1"})
+_del_db = _sqlite3.connect(os.environ["DATABASE_PATH"])
+check("sold player delete: row+bids+room entry gone from database, refund",
+      b"deleted completely from the database" in r.data
+      and _del_db.execute("SELECT COUNT(*) FROM players WHERE id=?",
+                          (_del_pid,)).fetchone()[0] == 0
+      and _del_db.execute("SELECT COUNT(*) FROM bids WHERE player_id=?",
+                          (_del_pid,)).fetchone()[0] == 0
+      and _del_db.execute(
+          "SELECT COUNT(*) FROM room_players WHERE player_id=?",
+          (_del_pid,)).fetchone()[0] == 0
+      and _del_db.execute(
+          "SELECT purse_remaining FROM room_branches WHERE room_id=1"
+          " AND branch_id=?", (_cse_id,)).fetchone()[0] == _purse_before + 400)
+_del_db.close()
+check("deleted player gone from Players page and Players Pool",
+      b"Delete Me" not in _da.get("/all-players").data
+      and b"Delete Me" not in _da.get("/players").data)
+_rg = auction.app.test_client()
+r = post(_rg, "/register-player",
+         {"name": "Delete Me Again", "usn": "1NC24CS900",
+          "gmail": "deleteme2@gmail.com", "role": "Bowler",
+          "fee_txn_ref": "UTR900000111", "fee_confirmed": "yes"})
+check("same USN can register again fresh after database delete",
+      b"Registration saved" in r.data
+      and b"Delete Me Again" in _da.get("/admin/registered-players").data)
 
 print(f"\nALL {len(passed)} CHECKS PASSED")
