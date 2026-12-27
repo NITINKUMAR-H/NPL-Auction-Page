@@ -1523,8 +1523,8 @@ def advance_to_next_player(db, room_id, now=None):
 @app.route("/")
 def home():
     db = get_db()
-    rooms = db.execute(
-        "SELECT * FROM rooms ORDER BY created_at DESC, id DESC LIMIT 6").fetchall()
+    # Home page shows counts only — no room listing (rooms live on the
+    # Auctions page / admin Auction Rooms page).
     stats = db.execute(
         "SELECT"
         " (SELECT COUNT(*) FROM users WHERE role='branch') AS departments,"
@@ -1533,7 +1533,7 @@ def home():
         " (SELECT COUNT(*) FROM rooms) AS auction_rooms,"
         " (SELECT COUNT(*) FROM room_players WHERE status='sold') AS players_sold"
     ).fetchone()
-    return render_template("home.html", rooms=rooms, stats=stats)
+    return render_template("home.html", stats=stats)
 
 
 @app.route("/auctions")

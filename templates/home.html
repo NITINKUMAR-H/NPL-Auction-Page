@@ -47,14 +47,4 @@
   {% endfor %}
 </div></section>
 
-<section class="home-section"><h2>Live / Upcoming Auctions</h2>
-{% if rooms %}
-  {% for room in rooms %}
-  <div class="card room-card"><strong>{{ room.name }}</strong>
-    <span class="badge {% if room.status == 'live' %}live{% endif %}">{{ room.status }}</span>
-    <span class="muted">Purse: {{ room.purse }} points</span>
-    <p><a class="btn btn-primary btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Join</a>
-       <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></p></div>
-  {% endfor %}
-{% else %}<p class="muted">No auction rooms yet. The admin creates the first room.</p>{% endif %}</section>
 {% endblock %}

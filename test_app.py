@@ -2277,4 +2277,33 @@ check("mobile live stage name below navy band + re-auction box styles",
       in _css_mobile and b".reauction-box{" in _css_mobile
       and b".reauction-approve-btn{width:100%" in _css_mobile)
 
+# Developer details in footer on all pages (shared _footer.html)
+_guest = auction.app.test_client()
+for _path in ("/", "/login", "/register-player", "/auctions"):
+    _r = _guest.get(_path)
+    check(f"developer footer on {_path}: name, CSE/NCET, 3 links",
+          _r.status_code == 200
+          and b"Developed by" in _r.data and b"Nitinkumar H" in _r.data
+          and b"CSE, Nagarjuna College of Engineering" in _r.data
+          and b'href="https://nitinkumar.me"' in _r.data
+          and b'href="https://github.com/NITINKUMAR-H"' in _r.data
+          and b'href="https://www.linkedin.com/in/nitinkumar-h-701157381/"' in _r.data
+          and b"info@ncet.co.in" in _r.data)
+check("developer footer CSS: 44px pill links, mobile stack",
+      b"footer.site .footer-developer-links a{" in _css_mobile
+      and b"min-height:44px;padding:9px 16px" in _css_mobile
+      and b"footer.site .footer-developer{flex-direction:column" in _css_mobile)
+
+# Home page must not list any room; Auctions page still lists rooms
+_home = _guest.get("/")
+check("home shows no room list (no Live/Upcoming section, no room name)",
+      _home.status_code == 200
+      and b"Live / Upcoming Auctions" not in _home.data
+      and b"Test Auction" not in _home.data
+      and b"No auction rooms yet" not in _home.data
+      and b"AUCTION ROOMS</span>" in _home.data)  # count stat stays
+_auctions = _guest.get("/auctions")
+check("auctions page still lists rooms",
+      _auctions.status_code == 200 and b"Test Auction" in _auctions.data)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")
