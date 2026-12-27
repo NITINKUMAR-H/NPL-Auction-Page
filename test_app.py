@@ -2284,15 +2284,15 @@ for _path in ("/", "/login", "/register-player", "/auctions"):
     check(f"developer footer on {_path}: name, CSE/NCET, 3 links",
           _r.status_code == 200
           and b"Developed by" in _r.data and b"Nitinkumar H" in _r.data
-          and b"CSE, Nagarjuna College of Engineering" in _r.data
+          and b"CSE, NCET Bengaluru" in _r.data
           and b'href="https://nitinkumar.me"' in _r.data
           and b'href="https://github.com/NITINKUMAR-H"' in _r.data
           and b'href="https://www.linkedin.com/in/nitinkumar-h-701157381/"' in _r.data
           and b"info@ncet.co.in" in _r.data)
-check("developer footer CSS: 44px pill links, mobile stack",
-      b"footer.site .footer-developer-links a{" in _css_mobile
-      and b"min-height:44px;padding:9px 16px" in _css_mobile
-      and b"footer.site .footer-developer{flex-direction:column" in _css_mobile)
+check("developer footer CSS: plain normal text links, no pill buttons",
+      b"footer.site .footer-developer a{" in _css_mobile
+      and b"text-decoration:underline" in _css_mobile
+      and b"footer-developer-links" not in _css_mobile)
 
 # Home page must not list any room; Auctions page still lists rooms
 _home = _guest.get("/")
