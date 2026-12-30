@@ -239,6 +239,18 @@ database. Clean them from the website itself:
 3. Rooms, admin/branch logins and fee/UPI settings are kept. Deleting is
    blocked while an auction is live — stop or finish that auction first.
 
+## Delete older auction rooms
+
+Log in as **admin** → **Auction Rooms** (or the **Auctions** page): every
+room has a red **Delete Room** button, admin only. Confirming deletes that
+room permanently from the database together with its results
+(`room_players`), bids and joined branches. Players themselves stay
+registered and fee-verified — sold state lives only inside the room, so
+everyone in a deleted room is free to be auctioned again in a new room.
+While a room's auction is running (rules step / live bidding) the button
+is disabled with the reason shown — stop or finish that auction first,
+then delete the older room.
+
 Alternative full reset: stop the server (`Ctrl + C`), delete the local
 database file, then restart — a fresh database is created with 0 players
 and the default logins:

@@ -1,0 +1,17 @@
+{# Admin-only Delete Room: always visible to admin, enabled for older
+   (lobby/stopped/finished) rooms, disabled with reason while running.
+   Expects: room (dict with .delete from room_delete_status), return_to. #}
+<form class="delete-room-form" method="post"
+      action="{{ url_for('admin_delete_room', room_id=room.id) }}"
+      data-room-name="{{ room.name }}"
+      onsubmit="return confirm('Delete room ' + this.dataset.roomName + ' permanently from the database? Its results and bids will also be deleted. Players stay registered. This cannot be undone.');">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="confirm_delete" value="1">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button class="btn btn-danger btn-small delete-room-btn" type="submit"
+          {% if not room.delete.eligible %}disabled aria-disabled="true"
+          title="{{ room.delete.reason }}"{% endif %}>Delete Room</button>
+  {% if not room.delete.eligible %}
+  <span class="delete-room-reason">{{ room.delete.reason }}</span>
+  {% endif %}
+</form>

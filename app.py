@@ -1491,6 +1491,18 @@ def reauction_status(db, room):
             "squads": squads}
 
 
+def room_delete_status(room):
+    """Admin Delete Room option state: always visible to admin, enabled
+    for lobby / stopped / finished (older) rooms, disabled with a reason
+    while the auction is running (rules step or live bidding), so a room
+    can never be deleted from under a running auction."""
+    if room["status"] in ("rules", "live"):
+        return {"eligible": False,
+                "reason": "Auction is running — stop or finish it before "
+                          "deleting this room."}
+    return {"eligible": True, "reason": ""}
+
+
 def advance_to_next_player(db, room_id, now=None):
     """Move next upcoming player to current, or finish the auction.
 
@@ -1538,9 +1550,14 @@ def home():
 
 @app.route("/auctions")
 def auctions():
-    rooms = get_db().execute(
-        "SELECT r.*, (SELECT COUNT(*) FROM room_branches rb WHERE rb.room_id=r.id) AS joined"
-        " FROM rooms r ORDER BY r.created_at DESC, r.id DESC").fetchall()
+    rooms = []
+    for row in get_db().execute(
+            "SELECT r.*, (SELECT COUNT(*) FROM room_branches rb WHERE rb.room_id=r.id) AS joined"
+            " FROM rooms r ORDER BY r.created_at DESC, r.id DESC").fetchall():
+        room = dict(row)
+        # Delete Room button state (rendered for admin only).
+        room["delete"] = room_delete_status(row)
+        rooms.append(room)
     return render_template("auctions.html", rooms=rooms)
 
 
@@ -2535,6 +2552,7 @@ def admin_rooms_page():
     for row in db.execute("SELECT * FROM rooms ORDER BY id DESC").fetchall():
         room = dict(row)
         room["reauction"] = reauction_status(db, row)
+        room["delete"] = room_delete_status(row)
         rooms.append(room)
     return render_template("admin_rooms.html", rooms=rooms,
                            default_rules=DEFAULT_RULES)
@@ -2954,6 +2972,55 @@ def admin_create_room():
     flash(f"Room '{name}' created with {len(players)} fee-verified players. "
           "Branches can now see and join it on the Auctions page.", "success")
     return redirect(url_for("lobby", room_id=room_id))
+
+
+@app.route("/admin/rooms/<int:room_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_room(room_id):
+    """Admin deletes an older auction room completely.
+
+    Removes the room, its bids, room_players (results) and room_branches
+    in one transaction under the same room lock as bids/timer, and
+    verifies the room row is gone before committing. Players themselves
+    stay registered and fee-verified: sold state lives only in
+    room_players, so deleting the room frees every player in it to be
+    auctioned again in a new room. Blocked while the auction is running
+    (rules/live) — stop or finish it first.
+    """
+    return_to = request.form.get("return_to", "admin_rooms")
+    back = (url_for("auctions") if return_to == "auctions"
+            else url_for("admin_rooms_page"))
+    room = get_room_or_404(room_id)
+    if request.form.get("confirm_delete") != "1":
+        flash(f"Room '{room['name']}' was not deleted — confirmation is "
+              "required.", "error")
+        return redirect(back)
+    db = get_db()
+    db.begin_immediate(lock_key=room_id)
+    try:
+        room = get_room_or_404(room_id)  # re-read under the lock
+        if not room_delete_status(room)["eligible"]:
+            db.rollback()
+            flash(f"Cannot delete room '{room['name']}' while its auction "
+                  "is running. Stop or finish the auction first, then "
+                  "delete the room.", "error")
+            return redirect(back)
+        db.execute("DELETE FROM bids WHERE room_id=?", (room_id,))
+        db.execute("DELETE FROM room_players WHERE room_id=?", (room_id,))
+        db.execute("DELETE FROM room_branches WHERE room_id=?", (room_id,))
+        cur = db.execute("DELETE FROM rooms WHERE id=?", (room_id,))
+        if cur.rowcount != 1:
+            raise RuntimeError(
+                f"Room delete removed {cur.rowcount} rows; rolled back, "
+                "nothing was deleted.")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    flash(f"Room '{room['name']}' deleted completely from the database, "
+          "with its results and bids. Players stay registered and "
+          "fee-verified, ready for a new room.", "success")
+    return redirect(back)
 
 
 @app.route("/admin/rooms/<int:room_id>/rules", methods=["POST"])

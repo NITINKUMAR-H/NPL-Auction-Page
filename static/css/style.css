@@ -1145,3 +1145,11 @@ footer.site .footer-developer strong{color:#fff}
 footer.site .footer-developer a{color:var(--orange);text-decoration:underline;
  text-underline-offset:3px;display:inline-block;padding:12px 2px;margin:-12px 0}
 footer.site .footer-developer a:hover{color:#ffb26b}
+
+/* Admin Delete Room (older rooms) — admin-only, disabled+reason while running */
+.delete-room-form{display:inline-block;margin:4px 0 0;vertical-align:top}
+.delete-room-btn{white-space:nowrap}
+.delete-room-reason{display:block;max-width:240px;margin-top:6px;
+ font-size:12.5px;line-height:1.45;color:#64748b;font-weight:600}
+.admin-rooms-list table{min-width:520px}
+.admin-rooms-list th,.admin-rooms-list td{word-break:normal;overflow-wrap:normal}

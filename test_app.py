@@ -2306,4 +2306,97 @@ _auctions = _guest.get("/auctions")
 check("auctions page still lists rooms",
       _auctions.status_code == 200 and b"Test Auction" in _auctions.data)
 
+# ---- Admin can delete older auction rooms ----
+_dr_admin = auction.app.test_client(); login(_dr_admin, "admin", "admin123")
+_dr_branch = auction.app.test_client(); login(_dr_branch, "cse", "branch123")
+_dr_guest = auction.app.test_client()
+_timer_db("INSERT INTO players(name,usn,gmail,role,base_price,fee_status)"
+          " VALUES('Delete Room Player','DELROOM01','delroom@gmail.com',"
+          "'Batsman',100,'verified')")
+_dr_player = _timer_db("SELECT id FROM players WHERE usn='DELROOM01'")["id"]
+_dr_cse = _timer_db("SELECT id FROM users WHERE username='cse'")["id"]
+_timer_db("INSERT INTO rooms(name,purse,status,rules_text)"
+          " VALUES('Old Finished Room',10000,'finished','Old rules')")
+_dr_room = _timer_db("SELECT id FROM rooms WHERE name='Old Finished Room'")["id"]
+_timer_db("INSERT INTO room_branches(room_id,branch_id,purse_remaining)"
+          " VALUES(?,?,9500)", (_dr_room, _dr_cse))
+_timer_db("INSERT INTO room_players(room_id,player_id,order_no,status,"
+          "sold_to_branch_id,sold_amount) VALUES(?,?,1,'sold',?,500)",
+          (_dr_room, _dr_player, _dr_cse))
+_timer_db("INSERT INTO bids(room_id,player_id,branch_id,amount)"
+          " VALUES(?,?,?,500)", (_dr_room, _dr_player, _dr_cse))
+_r = _dr_admin.get("/admin/manage-rooms")
+check("delete room: admin Auction Rooms shows Delete Room button + confirm",
+      b"Delete Room" in _r.data
+      and f'action="/admin/rooms/{_dr_room}/delete"'.encode() in _r.data
+      and b"permanently from the database" in _r.data
+      and b"Players stay registered" in _r.data)
+_r = _dr_admin.get("/auctions")
+check("delete room: admin Auctions page also shows Delete Room button",
+      b"Delete Room" in _r.data
+      and f'action="/admin/rooms/{_dr_room}/delete"'.encode() in _r.data)
+check("delete room: branch and guest never see the button",
+      b"Delete Room" not in _dr_branch.get("/auctions").data
+      and b"Delete Room" not in _dr_guest.get("/auctions").data)
+_r = post(_dr_branch, f"/admin/rooms/{_dr_room}/delete",
+          {"confirm_delete": "1"})
+check("delete room: branch POST blocked 403, room kept",
+      _r.status_code == 403
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_room,))["n"] == 1)
+_r = _dr_guest.post(f"/admin/rooms/{_dr_room}/delete",
+                    data={"confirm_delete": "1",
+                          "csrf_token": csrf(_dr_guest)},
+                    follow_redirects=False)
+check("delete room: guest POST redirects to login, room kept",
+      _r.status_code == 302 and "/login" in _r.headers.get("Location", "")
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_room,))["n"] == 1)
+_r = _dr_admin.post(f"/admin/rooms/{_dr_room}/delete",
+                    data={"confirm_delete": "1"}, follow_redirects=False)
+check("delete room: missing CSRF token rejected 400, room kept",
+      _r.status_code == 400
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_room,))["n"] == 1)
+_r = post(_dr_admin, f"/admin/rooms/{_dr_room}/delete", {})
+check("delete room: no confirmation keeps the room",
+      b"confirmation is required" in _r.data
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_room,))["n"] == 1)
+_r = post(_dr_admin, f"/admin/rooms/{_dr_room}/delete",
+          {"confirm_delete": "1"})
+check("delete room: finished room + results/bids/branches deleted, "
+      "player stays verified",
+      b"deleted completely from the database" in _r.data
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_room,))["n"] == 0
+      and _timer_db("SELECT COUNT(*) AS n FROM bids WHERE room_id=?",
+                    (_dr_room,))["n"] == 0
+      and _timer_db("SELECT COUNT(*) AS n FROM room_players WHERE room_id=?",
+                    (_dr_room,))["n"] == 0
+      and _timer_db("SELECT COUNT(*) AS n FROM room_branches WHERE room_id=?",
+                    (_dr_room,))["n"] == 0
+      and _timer_db("SELECT fee_status FROM players WHERE id=?",
+                    (_dr_player,))["fee_status"] == "verified")
+_timer_db("INSERT INTO rooms(name,purse,status,rules_text)"
+          " VALUES('Running Room',10000,'live','Live rules')")
+_dr_live = _timer_db("SELECT id FROM rooms WHERE name='Running Room'")["id"]
+_r = _dr_admin.get("/admin/manage-rooms")
+check("delete room: running room button disabled with reason for admin",
+      b"stop or finish it before" in _r.data
+      and b"deleting this room" in _r.data)
+_r = post(_dr_admin, f"/admin/rooms/{_dr_live}/delete",
+          {"confirm_delete": "1"})
+check("delete room: live room delete blocked server-side, room kept",
+      b"while its auction is running" in _r.data
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_live,))["n"] == 1)
+_timer_db("UPDATE rooms SET status='finished' WHERE id=?", (_dr_live,))
+_r = post(_dr_admin, f"/admin/rooms/{_dr_live}/delete",
+          {"confirm_delete": "1", "return_to": "auctions"})
+check("delete room: after finishing, delete works and returns to Auctions",
+      b"deleted completely from the database" in _r.data
+      and _timer_db("SELECT COUNT(*) AS n FROM rooms WHERE id=?",
+                    (_dr_live,))["n"] == 0)
+
 print(f"\nALL {len(passed)} CHECKS PASSED")

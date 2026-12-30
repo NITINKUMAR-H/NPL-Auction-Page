@@ -11,7 +11,12 @@
 <td><span class="badge {% if room.status == 'live' %}live{% endif %}">{{ room.status }}</span></td>
 <td>{{ room.purse }}</td><td>{{ room.joined }}</td>
 <td><a class="btn btn-primary btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Join</a>
-    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
+    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a>
+    {% if user and user.role == "admin" %}
+    {% with room=room, return_to="auctions" %}
+      {% include "_delete_room_button.html" %}
+    {% endwith %}
+    {% endif %}</td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">No auction rooms yet.</p>{% endif %}
 {% endblock %}

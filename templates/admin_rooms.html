@@ -27,7 +27,10 @@
 <td>{{ room.purse }}</td>
 <td><a class="btn btn-small" href="{{ url_for('lobby', room_id=room.id) }}">Lobby</a>
     <a class="btn btn-navy btn-small" href="{{ url_for('live_auction', room_id=room.id) }}">Live (watch)</a>
-    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a></td></tr>
+    <a class="btn btn-small" href="{{ url_for('results', room_id=room.id) }}">Results</a>
+    {% with room=room, return_to="admin_rooms" %}
+      {% include "_delete_room_button.html" %}
+    {% endwith %}</td></tr>
 {% endfor %}</table></div>
 {% for room in rooms %}
 <div class="admin-room-reauction">
